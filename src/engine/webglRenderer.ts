@@ -190,6 +190,8 @@ interface LoadedPart {
   wireVao: WebGLVertexArrayObject;
   indexCount: number;
   wireIndexCount: number;
+  meshCols: number;
+  meshRows: number;
   basePositions: Float32Array;
   deformedPositions: Float32Array;
   uvs: Float32Array;
@@ -1261,6 +1263,8 @@ export class Live2DWebGLRenderer {
           wireVao,
           indexCount: indices.length,
           wireIndexCount: wireIndices.length,
+          meshCols: cols,
+          meshRows: rows,
           basePositions,
           deformedPositions,
           uvs,
@@ -2883,8 +2887,10 @@ export class Live2DWebGLRenderer {
     return this.canvas.toDataURL('image/png');
   }
 
-  public samplePose(params: ParamValues): Map<string, { positions: Float32Array; opacity: number }> {
-    const out = new Map<string, { positions: Float32Array; opacity: number }>();
+  public samplePose(
+    params: ParamValues
+  ): Map<string, { positions: Float32Array; opacity: number; uvs: Float32Array; cols: number; rows: number }> {
+    const out = new Map<string, { positions: Float32Array; opacity: number; uvs: Float32Array; cols: number; rows: number }>();
     if (!this.manifest || !this.anchors || this.parts.length === 0) return out;
     this.prepareFrameKinematics(params, this.manifest, this.anchors, 0);
     for (let i = 0; i < this.parts.length; i++) {
@@ -2893,6 +2899,9 @@ export class Live2DWebGLRenderer {
       out.set(part.meta.id, {
         positions: new Float32Array(part.deformedPositions),
         opacity: part.liveOpacity,
+        uvs: part.uvs,
+        cols: part.meshCols,
+        rows: part.meshRows,
       });
       part.needsDeform = true;
       part.bufferDirty = true;

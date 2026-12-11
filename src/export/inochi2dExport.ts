@@ -83,9 +83,15 @@ export const INOCHI2D_EXPORT_COPY: Record<
   },
 };
 
-export type PoseSampler = (
-  params: ParamValues
-) => Map<string, { positions: Float32Array; opacity: number }>;
+export interface PoseSampleEntry {
+  positions: Float32Array;
+  opacity: number;
+  uvs?: Float32Array;
+  cols?: number;
+  rows?: number;
+}
+
+export type PoseSampler = (params: ParamValues) => Map<string, PoseSampleEntry>;
 
 export interface Inochi2DPuppetInput {
   manifest: RigManifest;
@@ -258,15 +264,19 @@ function buildGridPositions(part: Live2DPartMeta): Float32Array {
 
 function buildPartMesh(
   part: Live2DPartMeta,
-  restPositions: Float32Array
+  restPositions: Float32Array,
+  sampledUvs?: Float32Array,
+  sampledCols?: number,
+  sampledRows?: number
 ): InochiPartNode['mesh'] {
-  const cols = part.meshCols;
-  const rows = part.meshRows;
+  const cols = sampledCols ?? part.meshCols;
+  const rows = sampledRows ?? part.meshRows;
   const vertCount = (rows + 1) * (cols + 1);
   const verts = new Array<number>(vertCount * 2);
   const uvs = new Array<number>(vertCount * 2);
   const pivotX = part.pivot[0];
   const pivotY = part.pivot[1];
+  const useSampledUvs = sampledUvs !== undefined && sampledUvs.length === vertCount * 2;
 
   let vi = 0;
   for (let r = 0; r <= rows; r++) {
@@ -274,8 +284,8 @@ function buildPartMesh(
     for (let c = 0; c <= cols; c++) {
       verts[vi] = round2(restPositions[vi] - pivotX);
       verts[vi + 1] = round2(restPositions[vi + 1] - pivotY);
-      uvs[vi] = round5(c / cols);
-      uvs[vi + 1] = v;
+      uvs[vi] = useSampledUvs ? round5(sampledUvs[vi]) : round5(c / cols);
+      uvs[vi + 1] = useSampledUvs ? round5(sampledUvs[vi + 1]) : v;
       vi += 2;
     }
   }
@@ -317,6 +327,60 @@ function build1DAxisPoints(def: ParamDefinition): number[] {
   return [0, mid, 1];
 }
 
+const INOCHI_1D_OVERRIDES: Partial<
+  Record<
+    ParamId,
+    {
+      name: string;
+      min: number;
+      max: number;
+      defaultValue: number;
+      sampleMin: number;
+      sampleMax: number;
+      axisPoints?: number[];
+    }
+  >
+> = {
+  ParamAngleZ: { name: 'Head:: Roll', min: -1, max: 1, defaultValue: 0, sampleMin: -30, sampleMax: 30 },
+  ParamBodyAngleZ: { name: 'Body:: Roll', min: -1, max: 1, defaultValue: 0, sampleMin: -12, sampleMax: 12 },
+  ParamEyeLOpen: {
+    name: 'Eye:: Left:: Blink',
+    min: 0,
+    max: 1,
+    defaultValue: 0,
+    sampleMin: 1,
+    sampleMax: 0,
+    axisPoints: [0, 0.68, 1],
+  },
+  ParamEyeROpen: {
+    name: 'Eye:: Right:: Blink',
+    min: 0,
+    max: 1,
+    defaultValue: 0,
+    sampleMin: 1,
+    sampleMax: 0,
+    axisPoints: [0, 0.68, 1],
+  },
+  ParamMouthOpenY: {
+    name: 'Mouth:: Shape',
+    min: 0,
+    max: 1,
+    defaultValue: 0,
+    sampleMin: 0,
+    sampleMax: 1,
+    axisPoints: [0, 0.22, 0.6, 1],
+  },
+  ParamMouthForm: {
+    name: 'Mouth:: Width',
+    min: -1,
+    max: 1,
+    defaultValue: 0.25,
+    sampleMin: -1,
+    sampleMax: 1,
+  },
+  ParamBreath: { name: 'Breath', min: 0, max: 1, defaultValue: 0.5, sampleMin: 0, sampleMax: 1 },
+};
+
 interface ParamSpec {
   uuid: number;
   name: string;
@@ -324,6 +388,8 @@ interface ParamSpec {
   min: [number, number];
   max: [number, number];
   defaults: [number, number];
+  sampleMin: [number, number];
+  sampleMax: [number, number];
   axisPoints: [number[], number[]];
   xId: ParamId;
   yId: ParamId | null;
@@ -342,9 +408,11 @@ function buildParamSpecs(): ParamSpec[] {
       uuid: uuid++,
       name: pair.name,
       isVec2: true,
-      min: [xd.min, yd.min],
-      max: [xd.max, yd.max],
-      defaults: [xd.defaultValue, yd.defaultValue],
+      min: [-1, -1],
+      max: [1, 1],
+      defaults: [0, 0],
+      sampleMin: [xd.min, yd.min],
+      sampleMax: [xd.max, yd.max],
       axisPoints: [
         [0, 0.5, 1],
         [0, 0.5, 1],
@@ -356,14 +424,17 @@ function buildParamSpecs(): ParamSpec[] {
 
   for (const def of PARAM_DEFINITIONS) {
     if (PAIRED_PARAM_IDS.has(def.id)) continue;
+    const ov = INOCHI_1D_OVERRIDES[def.id];
     specs.push({
       uuid: uuid++,
-      name: `${PARAM_GROUP_LABELS[def.group]}:: ${def.label}`,
+      name: ov ? ov.name : `${PARAM_GROUP_LABELS[def.group]}:: ${def.label}`,
       isVec2: false,
-      min: [def.min, 0],
-      max: [def.max, 1],
-      defaults: [def.defaultValue, 0],
-      axisPoints: [build1DAxisPoints(def), [0]],
+      min: [ov ? ov.min : def.min, 0],
+      max: [ov ? ov.max : def.max, 1],
+      defaults: [ov ? ov.defaultValue : def.defaultValue, 0],
+      sampleMin: [ov ? ov.sampleMin : def.min, 0],
+      sampleMax: [ov ? ov.sampleMax : def.max, 1],
+      axisPoints: [ov?.axisPoints ?? build1DAxisPoints(def), [0]],
       xId: def.id,
       yId: null,
     });
@@ -408,7 +479,7 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
         scale: [1, 1],
       },
       lockToRoot: false,
-      mesh: buildPartMesh(part, restPos),
+      mesh: buildPartMesh(part, restPos, sampled?.uvs, sampled?.cols, sampled?.rows),
       textures: [idx + 1],
       blend_mode: 'Normal',
       tint: [1, 1, 1],
@@ -478,11 +549,12 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
     if (samplePose && restSample) {
       const xPts = spec.axisPoints[0];
       const yPts = spec.axisPoints[1];
-      const grid: Array<Array<Map<string, { positions: Float32Array; opacity: number }>>> = [];
+      const grid: Array<Array<Map<string, PoseSampleEntry>>> = [];
 
       for (let ix = 0; ix < xPts.length; ix++) {
-        const row: Array<Map<string, { positions: Float32Array; opacity: number }>> = [];
+        const row: Array<Map<string, PoseSampleEntry>> = [];
         const vx = spec.min[0] + xPts[ix] * (spec.max[0] - spec.min[0]);
+        const svx = spec.sampleMin[0] + xPts[ix] * (spec.sampleMax[0] - spec.sampleMin[0]);
         for (let iy = 0; iy < yPts.length; iy++) {
           const vy = spec.isVec2
             ? spec.min[1] + yPts[iy] * (spec.max[1] - spec.min[1])
@@ -493,8 +565,10 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
           if (isDefault) {
             row.push(restSample);
           } else {
-            const pose = { ...defaultParams, [spec.xId]: vx };
-            if (spec.yId) pose[spec.yId] = vy;
+            const pose = { ...defaultParams, [spec.xId]: svx };
+            if (spec.yId) {
+              pose[spec.yId] = spec.sampleMin[1] + yPts[iy] * (spec.sampleMax[1] - spec.sampleMin[1]);
+            }
             row.push(samplePose(pose));
           }
         }
@@ -803,11 +877,15 @@ export async function exportInochi2DPuppet(
   if (parts.length === 0) throw new Error('This rig has no parts to export');
 
   const dummyTransparent = await encodePngRgba(1, 1, new Uint8Array(4));
-  const textures: Uint8Array[] = [dummyTransparent];
-  for (let i = 0; i < parts.length; i++) {
-    textures.push(await premultiplyPngBytes(await fetchPngBytes(parts[i].src)));
-    onProgress?.((i + 1) / parts.length);
-  }
+  let done = 0;
+  const partTextures = await Promise.all(
+    parts.map(async (part) => {
+      const tex = await premultiplyPngBytes(await fetchPngBytes(part.src));
+      onProgress?.(++done / parts.length);
+      return tex;
+    })
+  );
+  const textures: Uint8Array[] = [dummyTransparent, ...partTextures];
 
   const puppet = buildInochi2DPuppet({ manifest, characterName, samplePose });
   const bytes = writeInpBinary(puppet, textures);

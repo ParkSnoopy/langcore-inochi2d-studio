@@ -2609,7 +2609,10 @@ export function App() {
       const a = document.createElement('a');
       a.href = url;
       a.download = result.filename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       showToast(copy.done(format, result.partCount, result.paramCount));
     } catch (err) {

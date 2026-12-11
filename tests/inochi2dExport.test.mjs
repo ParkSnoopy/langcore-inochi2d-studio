@@ -188,6 +188,9 @@ test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePo
   const yawPitch = puppet.param.find((p) => p.name === 'Head:: Yaw-Pitch');
   assert.ok(yawPitch);
   assert.equal(yawPitch.is_vec2, true);
+  assert.deepEqual(yawPitch.min, [-1, -1]);
+  assert.deepEqual(yawPitch.max, [1, 1]);
+  assert.deepEqual(yawPitch.defaults, [0, 0]);
   const faceDeform = yawPitch.bindings.find((b) => b.param_name === 'deform');
   assert.ok(faceDeform);
   assert.equal(faceDeform.values.length, 3);
@@ -197,20 +200,24 @@ test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePo
   assert.deepEqual(faceDeform.values[1][1][0], [0, 0]);
   assert.deepEqual(faceDeform.values[2][2][0], [15, 7.5]);
 
-  const eyeOpenL = puppet.param.find((p) => p.name === 'Eyes:: Left Eye Open');
-  assert.ok(eyeOpenL);
-  assert.equal(eyeOpenL.is_vec2, false);
-  assert.equal(eyeOpenL.axis_points[1].length, 1);
-  assert.equal(eyeOpenL.bindings.length, 2);
-  const eyeOpBinding = eyeOpenL.bindings.find((b) => b.param_name === 'opacity');
-  const eyeDeformBinding = eyeOpenL.bindings.find((b) => b.param_name === 'deform');
+  const eyeBlinkL = puppet.param.find((p) => p.name === 'Eye:: Left:: Blink');
+  assert.ok(eyeBlinkL);
+  assert.equal(eyeBlinkL.is_vec2, false);
+  assert.deepEqual(eyeBlinkL.min, [0, 0]);
+  assert.deepEqual(eyeBlinkL.max, [1, 1]);
+  assert.deepEqual(eyeBlinkL.defaults, [0, 0]);
+  assert.equal(eyeBlinkL.axis_points[1].length, 1);
+  assert.equal(eyeBlinkL.bindings.length, 2);
+  const eyeOpBinding = eyeBlinkL.bindings.find((b) => b.param_name === 'opacity');
+  const eyeDeformBinding = eyeBlinkL.bindings.find((b) => b.param_name === 'deform');
   assert.ok(eyeOpBinding && eyeDeformBinding);
   assert.equal(eyeOpBinding.node, 101);
-  assert.deepEqual(eyeOpBinding.values, [[1], [0], [0], [0]]);
-  assert.deepEqual(eyeDeformBinding.values[0][0][0], [0, 0]);
+  assert.deepEqual(eyeOpBinding.values, [[0], [0], [1]]);
+  assert.deepEqual(eyeDeformBinding.values[2][0][0], [0, 0]);
   const parts = collectParts(puppet.nodes);
   const eyeClosedNode = parts.find((p) => p.name === 'eye_L_closed');
   const mouthPoutNode = parts.find((p) => p.name === 'mouth_pout');
+  assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[0][0][0][idx]), [0, 0]);
   assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[1][0][0][idx]), [0, 0]);
   assert.equal(eyeClosedNode?.opacity, 1);
   assert.equal(mouthPoutNode?.enabled, false);
@@ -320,4 +327,77 @@ test('encodePngRgba drains deflate stream concurrently on large incompressible i
   assert.equal(decoded.width, w);
   assert.equal(decoded.height, h);
   assert.deepEqual(Buffer.from(decoded.data), Buffer.from(rgba));
+});
+
+test('buildInochi2DPuppet uses adaptive subdivided cols/rows/uvs from samplePose', async () => {
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const { buildInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
+
+  const manifest = parseRigManifest(
+    {
+      schema: 2,
+      modelName: 'SubdivTest',
+      canvasWidth: 200,
+      canvasHeight: 200,
+      headPivot: [100, 100],
+      eyeLCenter: [120, 80],
+      eyeRCenter: [80, 80],
+      mouthCenter: [100, 120],
+      parts: [
+        {
+          id: 'body_inner',
+          group: 'body',
+          zIndex: 0,
+          pivot: [100, 100],
+          meshCols: 1,
+          meshRows: 1,
+          src: './body.png',
+          bounds: { x: 50, y: 50, w: 100, h: 120 },
+          visible: true,
+          opacity: 1,
+        },
+      ],
+    },
+    'subdiv-pack'
+  );
+
+  const cols = 2;
+  const rows = 3;
+  const vertCount = (cols + 1) * (rows + 1);
+  const uList = [0, 0.4, 1];
+  const vList = [0, 0.2, 0.7, 1];
+  const uvs = new Float32Array(vertCount * 2);
+  const restPos = new Float32Array(vertCount * 2);
+  let k = 0;
+  for (let r = 0; r <= rows; r++) {
+    for (let c = 0; c <= cols; c++) {
+      uvs[k] = uList[c];
+      uvs[k + 1] = vList[r];
+      restPos[k] = 50 + uList[c] * 100;
+      restPos[k + 1] = 50 + vList[r] * 120;
+      k += 2;
+    }
+  }
+
+  const samplePose = (params) => {
+    const pos = new Float32Array(restPos);
+    const dx = params.ParamBreath * 4;
+    for (let i = 0; i < pos.length; i += 2) pos[i] += dx;
+    return new Map([['body_inner', { positions: pos, opacity: 1, uvs, cols, rows }]]);
+  };
+
+  const puppet = buildInochi2DPuppet({ manifest, characterName: 'SubdivTest', samplePose });
+  const parts = collectParts(puppet.nodes);
+  assert.equal(parts[0].mesh.verts.length, 24);
+  assert.equal(parts[0].mesh.uvs.length, 24);
+  assert.equal(parts[0].mesh.indices.length, 36);
+  assert.equal(parts[0].mesh.uvs[2], 0.4);
+  assert.equal(parts[0].mesh.uvs[7], 0.2);
+
+  const breath = puppet.param.find((p) => p.name === 'Breath');
+  assert.ok(breath);
+  const deform = breath.bindings.find((b) => b.param_name === 'deform');
+  assert.ok(deform);
+  assert.equal(deform.values[0][0].length, 12);
+  assert.equal(deform.values[2][0].length, 12);
 });
