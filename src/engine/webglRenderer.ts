@@ -2883,6 +2883,24 @@ export class Live2DWebGLRenderer {
     return this.canvas.toDataURL('image/png');
   }
 
+  public samplePose(params: ParamValues): Map<string, { positions: Float32Array; opacity: number }> {
+    const out = new Map<string, { positions: Float32Array; opacity: number }>();
+    if (!this.manifest || !this.anchors || this.parts.length === 0) return out;
+    this.prepareFrameKinematics(params, this.manifest, this.anchors, 0);
+    for (let i = 0; i < this.parts.length; i++) {
+      const part = this.parts[i];
+      this.deformPart(part, params, this.anchors);
+      out.set(part.meta.id, {
+        positions: new Float32Array(part.deformedPositions),
+        opacity: part.liveOpacity,
+      });
+      part.needsDeform = true;
+      part.bufferDirty = true;
+    }
+    this.lastParamsValid = false;
+    return out;
+  }
+
   public dispose(): void {
     this.loadVersion++;
     this.disposed = true;

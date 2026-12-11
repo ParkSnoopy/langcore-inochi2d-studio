@@ -41,6 +41,7 @@ import { CHARACTER_PACKS, resolvePackCopy, resolvePropLabel } from '../character
 import type { CharacterPropSpec } from '../characters/types';
 import { useI18n } from '../i18n/translations';
 import { CUBISM_EXPORT_COPY } from '../export/cubismPrompt';
+import { INOCHI2D_EXPORT_COPY } from '../export/inochi2dExport';
 import { useStudioExtras } from './studioI18nExtras';
 import type { MusicChoice } from './OptionMenu';
 import { STAGE_COPY } from '../stage/stageI18n';
@@ -95,6 +96,7 @@ interface CommandPaletteProps {
   inspectorOpen: boolean;
   onExportRigJson: () => void;
   onExportCubism: () => void;
+  onExportInochi2D: () => void;
   onUndo: () => void;
   onRedo: () => void;
   canUndo: boolean;
@@ -180,6 +182,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
     inspectorOpen,
     onExportRigJson,
     onExportCubism,
+    onExportInochi2D,
     onUndo,
     onRedo,
     canUndo,
@@ -521,6 +524,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
           run: onExportCubism,
         },
         {
+          id: 'action-export-inochi2d',
+          group: 'actions',
+          title: INOCHI2D_EXPORT_COPY[locale].buttonTitle,
+          keywords: INOCHI2D_EXPORT_COPY[locale].paletteKeywords,
+          icon: <Download className="w-4 h-4" />,
+          run: onExportInochi2D,
+        },
+        {
           id: 'action-shortcuts',
           group: 'actions',
           title: extras.shortcutsTitle,
@@ -574,6 +585,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
       onUploadMusic,
       onExportRigJson,
       onExportCubism,
+      onExportInochi2D,
       locale,
       onOpenShortcuts,
       onReplayTour,

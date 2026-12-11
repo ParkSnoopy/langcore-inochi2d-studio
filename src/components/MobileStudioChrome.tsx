@@ -62,6 +62,7 @@ import { SpeechPanel, useSpeechDict } from './SpeechPanel';
 import { useI18n } from '../i18n/translations';
 import { STAGE_COPY } from '../stage/stageI18n';
 import { CUBISM_EXPORT_COPY } from '../export/cubismPrompt';
+import { INOCHI2D_EXPORT_COPY } from '../export/inochi2dExport';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import {
   BrandLinkWithGuide,
@@ -149,6 +150,8 @@ interface MobileStudioChromeProps {
   onExportRigJson: () => void;
   onExportCubism: () => void;
   cubismExportBusy: boolean;
+  onExportInochi2D: () => void;
+  inochiExportBusy: boolean;
   onToggleChrome?: () => void;
 }
 
@@ -244,6 +247,8 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
   onExportRigJson,
   onExportCubism,
   cubismExportBusy,
+  onExportInochi2D,
+  inochiExportBusy,
   onToggleChrome,
 }) => {
   const { locale, t, getBgLabel, getModeLabel, getPartLabel } = useI18n();
@@ -833,6 +838,22 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
                   >
                     <Layers className="w-3 h-3" />
                     <span>{CUBISM_EXPORT_COPY[locale].button}</span>
+                  </button>
+                )}
+                {activeSheet === 'parts' && (
+                  <button
+                    type="button"
+                    onClick={onExportInochi2D}
+                    disabled={inochiExportBusy}
+                    aria-label={INOCHI2D_EXPORT_COPY[locale].buttonTitle}
+                    className="md3-interactive flex items-center gap-1 px-2.5 h-7 rounded-full text-[11px] font-medium cursor-pointer disabled:opacity-50"
+                    style={{
+                      background: 'var(--md-sys-color-primary-container)',
+                      color: 'var(--md-sys-color-on-primary-container)',
+                    }}
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>{INOCHI2D_EXPORT_COPY[locale].button}</span>
                   </button>
                 )}
                 <button

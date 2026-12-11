@@ -1,0 +1,212 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function collectParts(node, out = []) {
+  if (node.type === 'Part') out.push(node);
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) collectParts(child, out);
+  }
+  return out;
+}
+
+test('writeInpBinary writes valid Inochi2D v0.8.7 TRNSRTS + TEX_SECT container', async () => {
+  const { IN_TEX_PNG, writeInpBinary } = await import('../src/export/inochi2dExport.ts');
+
+  const puppet = { meta: { name: 'Demo', version: 'v0.8.7' }, param: [] };
+  const tex0 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const tex1 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 4, 5]);
+  const bin = writeInpBinary(puppet, [tex0, tex1]);
+  const view = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
+
+  assert.equal(new TextDecoder().decode(bin.subarray(0, 7)), 'TRNSRTS');
+  assert.equal(bin[7], 0);
+
+  const jsonLen = view.getUint32(8, false);
+  const jsonText = new TextDecoder().decode(bin.subarray(12, 12 + jsonLen));
+  assert.deepEqual(JSON.parse(jsonText), puppet);
+
+  let off = 12 + jsonLen;
+  assert.equal(new TextDecoder().decode(bin.subarray(off, off + 8)), 'TEX_SECT');
+  off += 8;
+
+  const texCount = view.getUint32(off, false);
+  assert.equal(texCount, 2);
+  off += 4;
+
+  for (const expected of [tex0, tex1]) {
+    const len = view.getUint32(off, false);
+    off += 4;
+    const type = bin[off++];
+    assert.equal(type, IN_TEX_PNG);
+    assert.equal(len, expected.length);
+    assert.deepEqual(bin.subarray(off, off + len), expected);
+    off += len;
+  }
+  assert.equal(off, bin.length);
+});
+
+test('buildInochi2DPuppet converts public/model/rig.json into valid v0.8.7 puppet tree', async () => {
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const { buildInochi2DPuppet, INOCHI_VERSION, NO_TEXTURE, NO_THUMBNAIL } = await import(
+    '../src/export/inochi2dExport.ts'
+  );
+
+  const rawRig = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, 'public/model/rig.json'), 'utf-8')
+  );
+  const manifest = parseRigManifest(rawRig, 'test-pack');
+  const puppet = buildInochi2DPuppet({ manifest, characterName: manifest.modelName });
+
+  assert.equal(puppet.meta.name, manifest.modelName);
+  assert.equal(puppet.meta.version, INOCHI_VERSION);
+  assert.equal(puppet.meta.thumbnailId, NO_THUMBNAIL);
+  assert.deepEqual(puppet.physics, { pixelsPerMeter: 1000, gravity: 9.8 });
+  assert.deepEqual(puppet.automation, []);
+  assert.deepEqual(puppet.animations, {});
+
+  const parts = collectParts(puppet.nodes);
+  assert.equal(parts.length, 47);
+
+  const uuidSet = new Set(parts.map((p) => p.uuid));
+  assert.equal(uuidSet.size, parts.length);
+
+  const sortedByZ = [...manifest.parts].sort((a, b) => a.zIndex - b.zIndex);
+  for (const p of parts) {
+    const sortedIdx = sortedByZ.findIndex((m) => m.id === p.name);
+    assert.ok(sortedIdx >= 0, `Missing manifest part for ${p.name}`);
+    const meta = sortedByZ[sortedIdx];
+    assert.equal(p.uuid, 100 + sortedIdx);
+    assert.equal(p.zsort, -meta.zIndex);
+    assert.deepEqual(p.textures, [sortedIdx, NO_TEXTURE, NO_TEXTURE]);
+
+    const vertCount = (meta.meshRows + 1) * (meta.meshCols + 1);
+    assert.equal(p.mesh.verts.length, vertCount * 2);
+    assert.equal(p.mesh.uvs.length, vertCount * 2);
+    assert.equal(p.mesh.indices.length, meta.meshRows * meta.meshCols * 6);
+
+    if (meta.clipBy) {
+      assert.ok(Array.isArray(p.masks) && p.masks.length === 1);
+      assert.equal(p.masks[0].mode, 'Mask');
+      assert.ok(uuidSet.has(p.masks[0].source));
+    }
+  }
+});
+
+test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePose', async () => {
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const { buildInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
+
+  const manifest = parseRigManifest(
+    {
+      schema: 2,
+      modelName: 'SamplerTest',
+      canvasWidth: 200,
+      canvasHeight: 200,
+      headPivot: [100, 100],
+      eyeLCenter: [120, 80],
+      eyeRCenter: [80, 80],
+      mouthCenter: [100, 120],
+      parts: [
+        {
+          id: 'face_base',
+          group: 'face',
+          zIndex: 0,
+          pivot: [100, 100],
+          meshCols: 1,
+          meshRows: 1,
+          src: './face.png',
+          bounds: { x: 80, y: 80, w: 40, h: 40 },
+          visible: true,
+          opacity: 1,
+        },
+        {
+          id: 'eye_L_closed',
+          group: 'face',
+          zIndex: 1,
+          pivot: [120, 80],
+          meshCols: 1,
+          meshRows: 1,
+          src: './eye_closed.png',
+          bounds: { x: 110, y: 75, w: 20, h: 10 },
+          visible: true,
+          opacity: 1,
+        },
+        {
+          id: 'mouth_pout',
+          group: 'face',
+          zIndex: 2,
+          pivot: [100, 120],
+          meshCols: 1,
+          meshRows: 1,
+          src: './pout.png',
+          bounds: { x: 90, y: 115, w: 20, h: 10 },
+          visible: true,
+          opacity: 1,
+        },
+      ],
+    },
+    'sample-pack'
+  );
+
+  const samplePose = (params) => {
+    const out = new Map();
+    const dx = params.ParamAngleX * 0.5;
+    const dy = params.ParamAngleY * 0.25;
+    out.set('face_base', {
+      positions: new Float32Array([
+        80 + dx, 80 + dy,
+        120 + dx, 80 + dy,
+        80 + dx, 120 + dy,
+        120 + dx, 120 + dy,
+      ]),
+      opacity: 1,
+    });
+    out.set('eye_L_closed', {
+      positions: new Float32Array([110, 75, 130, 75, 110, 85, 130, 85]),
+      opacity: params.ParamEyeLOpen < 0.32 ? (0.32 - params.ParamEyeLOpen) / 0.32 : 0,
+    });
+    out.set('mouth_pout', {
+      positions: new Float32Array([90, 115, 110, 115, 90, 125, 110, 125]),
+      opacity: 0,
+    });
+    return out;
+  };
+
+  const puppet = buildInochi2DPuppet({
+    manifest,
+    characterName: 'SamplerTest',
+    samplePose,
+  });
+
+  const yawPitch = puppet.param.find((p) => p.name === 'Head:: Yaw-Pitch');
+  assert.ok(yawPitch);
+  assert.equal(yawPitch.is_vec2, true);
+  const faceDeform = yawPitch.bindings.find((b) => b.param_name === 'deform');
+  assert.ok(faceDeform);
+  assert.equal(faceDeform.values.length, 3);
+  assert.equal(faceDeform.values[0].length, 3);
+  assert.equal(faceDeform.isSet.length, 3);
+  assert.equal(faceDeform.isSet[0].length, 3);
+  assert.deepEqual(faceDeform.values[1][1][0], [0, 0]);
+  assert.deepEqual(faceDeform.values[2][2][0], [15, 7.5]);
+
+  const eyeOpenL = puppet.param.find((p) => p.name === 'Eyes:: Left Eye Open');
+  assert.ok(eyeOpenL);
+  assert.equal(eyeOpenL.is_vec2, false);
+  assert.equal(eyeOpenL.axis_points[1].length, 1);
+  assert.equal(eyeOpenL.bindings.length, 1);
+  assert.equal(eyeOpenL.bindings[0].param_name, 'opacity');
+  assert.equal(eyeOpenL.bindings[0].node, 101);
+  assert.deepEqual(eyeOpenL.bindings[0].values, [[1], [0], [0], [0]]);
+
+  const parts = collectParts(puppet.nodes);
+  const eyeClosedNode = parts.find((p) => p.name === 'eye_L_closed');
+  const mouthPoutNode = parts.find((p) => p.name === 'mouth_pout');
+  assert.equal(eyeClosedNode?.opacity, 1);
+  assert.equal(mouthPoutNode?.opacity, 0);
+});
