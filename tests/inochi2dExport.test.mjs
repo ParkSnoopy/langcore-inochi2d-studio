@@ -210,3 +210,56 @@ test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePo
   assert.equal(eyeClosedNode?.opacity, 1);
   assert.equal(mouthPoutNode?.opacity, 0);
 });
+
+test('exportInochi2DPuppet defaults to .inx and supports .inp with identical binary payload', async () => {
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const { exportInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
+
+  const manifest = parseRigManifest(
+    {
+      schema: 2,
+      modelName: 'ExtTest',
+      canvasWidth: 100,
+      canvasHeight: 100,
+      headPivot: [50, 50],
+      eyeLCenter: [60, 40],
+      eyeRCenter: [40, 40],
+      mouthCenter: [50, 60],
+      parts: [
+        {
+          id: 'face_base',
+          group: 'face',
+          zIndex: 0,
+          pivot: [50, 50],
+          meshCols: 1,
+          meshRows: 1,
+          src: './face.png',
+          bounds: { x: 25, y: 25, w: 50, h: 50 },
+          visible: true,
+          opacity: 1,
+        },
+      ],
+    },
+    'ext-pack'
+  );
+
+  const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(fakePng, { status: 200 });
+  try {
+    const resDefault = await exportInochi2DPuppet({ manifest, characterName: 'ExtTest' });
+    const resInx = await exportInochi2DPuppet({ manifest, characterName: 'ExtTest', format: 'inx' });
+    const resInp = await exportInochi2DPuppet({ manifest, characterName: 'ExtTest', format: 'inp' });
+
+    assert.equal(resDefault.filename, 'ext-pack.inx');
+    assert.equal(resInx.filename, 'ext-pack.inx');
+    assert.equal(resInp.filename, 'ext-pack.inp');
+
+    const bytesInx = new Uint8Array(await resInx.blob.arrayBuffer());
+    const bytesInp = new Uint8Array(await resInp.blob.arrayBuffer());
+    assert.deepEqual(bytesInx, bytesInp);
+    assert.equal(new TextDecoder().decode(bytesInx.subarray(0, 7)), 'TRNSRTS');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

@@ -62,7 +62,7 @@ import { SpeechPanel, useSpeechDict } from './SpeechPanel';
 import { useI18n } from '../i18n/translations';
 import { STAGE_COPY } from '../stage/stageI18n';
 import { CUBISM_EXPORT_COPY } from '../export/cubismPrompt';
-import { INOCHI2D_EXPORT_COPY } from '../export/inochi2dExport';
+import { INOCHI2D_EXPORT_COPY, type Inochi2DFormat } from '../export/inochi2dExport';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import {
   BrandLinkWithGuide,
@@ -150,7 +150,7 @@ interface MobileStudioChromeProps {
   onExportRigJson: () => void;
   onExportCubism: () => void;
   cubismExportBusy: boolean;
-  onExportInochi2D: () => void;
+  onExportInochi2D: (format: Inochi2DFormat) => void;
   inochiExportBusy: boolean;
   onToggleChrome?: () => void;
 }
@@ -795,7 +795,7 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 {activeSheet === 'params' && (
                   <button
                     type="button"
@@ -841,20 +841,36 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
                   </button>
                 )}
                 {activeSheet === 'parts' && (
-                  <button
-                    type="button"
-                    onClick={onExportInochi2D}
-                    disabled={inochiExportBusy}
-                    aria-label={INOCHI2D_EXPORT_COPY[locale].buttonTitle}
-                    className="md3-interactive flex items-center gap-1 px-2.5 h-7 rounded-full text-[11px] font-medium cursor-pointer disabled:opacity-50"
-                    style={{
-                      background: 'var(--md-sys-color-primary-container)',
-                      color: 'var(--md-sys-color-on-primary-container)',
-                    }}
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>{INOCHI2D_EXPORT_COPY[locale].button}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onExportInochi2D('inx')}
+                      disabled={inochiExportBusy}
+                      aria-label={INOCHI2D_EXPORT_COPY[locale].titleInx}
+                      className="md3-interactive flex items-center gap-1 px-2.5 h-7 rounded-full text-[11px] font-medium cursor-pointer disabled:opacity-50"
+                      style={{
+                        background: 'var(--md-sys-color-primary-container)',
+                        color: 'var(--md-sys-color-on-primary-container)',
+                      }}
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>{INOCHI2D_EXPORT_COPY[locale].buttonInx}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onExportInochi2D('inp')}
+                      disabled={inochiExportBusy}
+                      aria-label={INOCHI2D_EXPORT_COPY[locale].titleInp}
+                      className="md3-interactive flex items-center gap-1 px-2.5 h-7 rounded-full text-[11px] font-medium cursor-pointer disabled:opacity-50"
+                      style={{
+                        background: 'var(--md-sys-color-primary-container)',
+                        color: 'var(--md-sys-color-on-primary-container)',
+                      }}
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>{INOCHI2D_EXPORT_COPY[locale].buttonInp}</span>
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"

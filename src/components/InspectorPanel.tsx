@@ -29,7 +29,7 @@ import {
 import { StudioSlider } from './StudioSlider';
 import { useI18n } from '../i18n/translations';
 import { CUBISM_EXPORT_COPY } from '../export/cubismPrompt';
-import { INOCHI2D_EXPORT_COPY } from '../export/inochi2dExport';
+import { INOCHI2D_EXPORT_COPY, type Inochi2DFormat } from '../export/inochi2dExport';
 import { PartPreviewModal } from './PartPreviewModal';
 import { SpeechPanel, useSpeechDict } from './SpeechPanel';
 import { useStudioExtras } from './studioI18nExtras';
@@ -62,7 +62,7 @@ interface InspectorPanelProps {
   onExportRigJson: () => void;
   onExportCubism: () => void;
   cubismExportBusy: boolean;
-  onExportInochi2D: () => void;
+  onExportInochi2D: (format: Inochi2DFormat) => void;
   inochiExportBusy: boolean;
 }
 
@@ -471,11 +471,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(
                 </div>
 
                 {/* Count + Reset + Export */}
-                <div className="flex items-center justify-between gap-1 px-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 px-0.5">
                   <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                     {t.layersCount} ({filteredParts.length})
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={onResetParts}
@@ -517,10 +517,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(
                     </button>
                     <button
                       type="button"
-                      onClick={onExportInochi2D}
+                      onClick={() => onExportInochi2D('inx')}
                       disabled={inochiExportBusy}
-                      title={INOCHI2D_EXPORT_COPY[locale].buttonTitle}
-                      aria-label={INOCHI2D_EXPORT_COPY[locale].buttonTitle}
+                      title={INOCHI2D_EXPORT_COPY[locale].titleInx}
+                      aria-label={INOCHI2D_EXPORT_COPY[locale].titleInx}
                       className="md3-interactive flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer disabled:opacity-50 disabled:cursor-wait"
                       style={{
                         background: 'var(--md-sys-color-primary-container)',
@@ -528,7 +528,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(
                       }}
                     >
                       <Download className="w-3 h-3" />
-                      <span>{INOCHI2D_EXPORT_COPY[locale].button}</span>
+                      <span>{INOCHI2D_EXPORT_COPY[locale].buttonInx}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onExportInochi2D('inp')}
+                      disabled={inochiExportBusy}
+                      title={INOCHI2D_EXPORT_COPY[locale].titleInp}
+                      aria-label={INOCHI2D_EXPORT_COPY[locale].titleInp}
+                      className="md3-interactive flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                      style={{
+                        background: 'var(--md-sys-color-primary-container)',
+                        color: 'var(--md-sys-color-on-primary-container)',
+                      }}
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>{INOCHI2D_EXPORT_COPY[locale].buttonInp}</span>
                     </button>
                   </div>
                 </div>

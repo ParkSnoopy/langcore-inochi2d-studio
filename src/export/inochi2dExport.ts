@@ -16,55 +16,69 @@ export const NO_TEXTURE = 4294967295;
 export const NO_THUMBNAIL = 4294967295;
 export const IN_TEX_PNG = 0;
 
+export type Inochi2DFormat = 'inx' | 'inp';
+
 export const INOCHI2D_EXPORT_COPY: Record<
   Locale,
   {
-    button: string;
-    buttonTitle: string;
-    working: string;
+    buttonInx: string;
+    buttonInp: string;
+    titleInx: string;
+    titleInp: string;
+    working: (format: Inochi2DFormat) => string;
     failed: string;
-    done: (parts: number, params: number) => string;
+    done: (format: Inochi2DFormat, parts: number, params: number) => string;
     paletteKeywords: string;
   }
 > = {
   'zh-CN': {
-    button: '导出 Inochi2D',
-    buttonTitle: '导出 Inochi2D 模型 (.inp)',
-    working: '正在导出 .inp…',
+    buttonInx: '.inx',
+    buttonInp: '.inp',
+    titleInx: '导出 Inochi2D 编辑器工程 (.inx)',
+    titleInp: '导出 Inochi2D 运行时模型 (.inp)',
+    working: (format) => `正在导出 .${format}…`,
     failed: '导出失败',
-    done: (parts, params) => `已导出 .inp（${parts} 个部件，${params} 个参数）`,
+    done: (format, parts, params) => `已导出 .${format}（${parts} 个部件，${params} 个参数）`,
     paletteKeywords: 'export inochi2d inp inx puppet model 导出 人偶 模型',
   },
   'zh-TW': {
-    button: '匯出 Inochi2D',
-    buttonTitle: '匯出 Inochi2D 模型 (.inp)',
-    working: '正在匯出 .inp…',
+    buttonInx: '.inx',
+    buttonInp: '.inp',
+    titleInx: '匯出 Inochi2D 編輯器專案 (.inx)',
+    titleInp: '匯出 Inochi2D 執行期模型 (.inp)',
+    working: (format) => `正在匯出 .${format}…`,
     failed: '匯出失敗',
-    done: (parts, params) => `已匯出 .inp（${parts} 個部件，${params} 個參數）`,
+    done: (format, parts, params) => `已匯出 .${format}（${parts} 個部件，${params} 個參數）`,
     paletteKeywords: 'export inochi2d inp inx puppet model 匯出 人偶 模型',
   },
   en: {
-    button: 'To Inochi2D',
-    buttonTitle: 'Export Inochi2D puppet (.inp)',
-    working: 'Exporting .inp…',
+    buttonInx: '.inx',
+    buttonInp: '.inp',
+    titleInx: 'Export Inochi2D Creator project (.inx)',
+    titleInp: 'Export Inochi2D Session puppet (.inp)',
+    working: (format) => `Exporting .${format}…`,
     failed: 'Export failed',
-    done: (parts, params) => `Exported .inp (${parts} parts, ${params} params)`,
+    done: (format, parts, params) => `Exported .${format} (${parts} parts, ${params} params)`,
     paletteKeywords: 'export inochi2d inp inx puppet model',
   },
   ja: {
-    button: 'Inochi2D 出力',
-    buttonTitle: 'Inochi2D パペット (.inp) を出力',
-    working: '.inp を出力中…',
+    buttonInx: '.inx',
+    buttonInp: '.inp',
+    titleInx: 'Inochi2D Creator プロジェクト (.inx) を出力',
+    titleInp: 'Inochi2D パペット (.inp) を出力',
+    working: (format) => `.${format} を出力中…`,
     failed: '出力に失敗しました',
-    done: (parts, params) => `.inp を出力（${parts} パーツ / ${params} パラメータ）`,
+    done: (format, parts, params) => `.${format} を出力（${parts} パーツ / ${params} パラメータ）`,
     paletteKeywords: 'export inochi2d inp inx puppet model 出力 パペット',
   },
   ko: {
-    button: 'Inochi2D 내보내기',
-    buttonTitle: 'Inochi2D 퍼펫 (.inp) 내보내기',
-    working: '.inp 내보내는 중…',
+    buttonInx: '.inx',
+    buttonInp: '.inp',
+    titleInx: 'Inochi2D 에디터 프로젝트 (.inx) 내보내기',
+    titleInp: 'Inochi2D 퍼펫 (.inp) 내보내기',
+    working: (format) => `.${format} 내보내는 중…`,
     failed: '내보내기 실패',
-    done: (parts, params) => `.inp 내보내기 완료 (${parts}개 파츠, ${params}개 파라미터)`,
+    done: (format, parts, params) => `.${format} 내보내기 완료 (${parts}개 파츠, ${params}개 파라미터)`,
     paletteKeywords: 'export inochi2d inp inx puppet model 내보내기 퍼펫 모델',
   },
 };
@@ -80,6 +94,7 @@ export interface Inochi2DPuppetInput {
 }
 
 export interface Inochi2DExportInput extends Inochi2DPuppetInput {
+  format?: Inochi2DFormat;
   onProgress?: (fraction: number) => void;
 }
 
@@ -669,9 +684,10 @@ export async function exportInochi2DPuppet(
   const stem = safeFileStem(manifest.packId);
   const copy = bytes.slice().buffer;
 
+  const format: Inochi2DFormat = input.format ?? 'inx';
   return {
     blob: new Blob([copy], { type: 'application/octet-stream' }),
-    filename: `${stem}.inp`,
+    filename: `${stem}.${format}`,
     partCount: parts.length,
     paramCount: puppet.param.length,
   };

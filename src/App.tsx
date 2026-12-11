@@ -86,7 +86,7 @@ import { WorkshopShelf } from './components/WorkshopShelf';
 import { CommandPalette } from './components/CommandPalette';
 import { CubismExportDialog, type CubismExportSummary } from './components/CubismExportDialog';
 import { CUBISM_EXPORT_COPY } from './export/cubismPrompt';
-import { INOCHI2D_EXPORT_COPY } from './export/inochi2dExport';
+import { INOCHI2D_EXPORT_COPY, type Inochi2DFormat } from './export/inochi2dExport';
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { REGION_FEEDBACK_COPY, RegionFeedback } from './components/RegionFeedback';
 import { StudioTour, TOUR_DONE_KEY } from './components/StudioTour';
@@ -2591,17 +2591,18 @@ export function App() {
   const [inochiExportBusy, setInochiExportBusy] = useState(false);
   const inochiExportBusyRef = useRef(false);
 
-  const handleExportInochi2D = useCallback(async () => {
+  const handleExportInochi2D = useCallback(async (format: Inochi2DFormat = 'inx') => {
     if (!manifest || inochiExportBusyRef.current) return;
     const copy = INOCHI2D_EXPORT_COPY[locale];
     inochiExportBusyRef.current = true;
     setInochiExportBusy(true);
-    showToast(copy.working);
+    showToast(copy.working(format));
     try {
       const { exportInochi2DPuppet } = await import('./export/inochi2dExport');
       const result = await exportInochi2DPuppet({
         manifest,
         characterName: manifest.modelName,
+        format,
         samplePose: rendererRef.current ? (p) => rendererRef.current!.samplePose(p) : undefined,
       });
       const url = URL.createObjectURL(result.blob);
@@ -2610,7 +2611,7 @@ export function App() {
       a.download = result.filename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      showToast(copy.done(result.partCount, result.paramCount));
+      showToast(copy.done(format, result.partCount, result.paramCount));
     } catch (err) {
       console.error('[inochi2d-export]', err);
       showToast(`${copy.failed}: ${err instanceof Error ? err.message : String(err)}`);
