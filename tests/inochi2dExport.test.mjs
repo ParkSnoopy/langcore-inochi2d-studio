@@ -64,10 +64,11 @@ test('buildInochi2DPuppet converts public/model/rig.json into valid v0.8.7 puppe
 
   assert.equal(puppet.meta.name, manifest.modelName);
   assert.equal(puppet.meta.version, INOCHI_VERSION);
+  assert.equal(puppet.meta.rights, null);
   assert.equal(puppet.meta.thumbnailId, NO_THUMBNAIL);
   assert.deepEqual(puppet.physics, { pixelsPerMeter: 1000, gravity: 9.8 });
   assert.deepEqual(puppet.automation, []);
-  assert.deepEqual(puppet.animations, {});
+  assert.deepEqual(Object.keys(puppet).sort(), ['automation', 'meta', 'nodes', 'param', 'physics']);
 
   const parts = collectParts(puppet.nodes);
   assert.equal(parts.length, 47);
@@ -82,7 +83,8 @@ test('buildInochi2DPuppet converts public/model/rig.json into valid v0.8.7 puppe
     const meta = sortedByZ[sortedIdx];
     assert.equal(p.uuid, 100 + sortedIdx);
     assert.equal(p.zsort, -meta.zIndex);
-    assert.deepEqual(p.textures, [sortedIdx, NO_TEXTURE, NO_TEXTURE]);
+    assert.deepEqual(p.textures, [sortedIdx + 1]);
+    assert.equal('emissionStrength' in p, false);
 
     const vertCount = (meta.meshRows + 1) * (meta.meshCols + 1);
     assert.equal(p.mesh.verts.length, vertCount * 2);
@@ -199,19 +201,42 @@ test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePo
   assert.ok(eyeOpenL);
   assert.equal(eyeOpenL.is_vec2, false);
   assert.equal(eyeOpenL.axis_points[1].length, 1);
-  assert.equal(eyeOpenL.bindings.length, 1);
-  assert.equal(eyeOpenL.bindings[0].param_name, 'opacity');
-  assert.equal(eyeOpenL.bindings[0].node, 101);
-  assert.deepEqual(eyeOpenL.bindings[0].values, [[1], [0], [0], [0]]);
-
+  assert.equal(eyeOpenL.bindings.length, 2);
+  const eyeOpBinding = eyeOpenL.bindings.find((b) => b.param_name === 'opacity');
+  const eyeDeformBinding = eyeOpenL.bindings.find((b) => b.param_name === 'deform');
+  assert.ok(eyeOpBinding && eyeDeformBinding);
+  assert.equal(eyeOpBinding.node, 101);
+  assert.deepEqual(eyeOpBinding.values, [[1], [0], [0], [0]]);
+  assert.deepEqual(eyeDeformBinding.values[0][0][0], [0, 0]);
   const parts = collectParts(puppet.nodes);
   const eyeClosedNode = parts.find((p) => p.name === 'eye_L_closed');
   const mouthPoutNode = parts.find((p) => p.name === 'mouth_pout');
+  assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[1][0][0][idx]), [0, 0]);
   assert.equal(eyeClosedNode?.opacity, 1);
+  assert.equal(mouthPoutNode?.enabled, false);
   assert.equal(mouthPoutNode?.opacity, 0);
 });
 
-test('exportInochi2DPuppet defaults to .inx and supports .inp with identical binary payload', async () => {
+test('premultiplyRgba and encodePngRgba clear transparent RGB and round-trip via pngjs', async () => {
+  const { PNG } = await import('pngjs');
+  const { encodePngRgba, premultiplyRgba } = await import('../src/export/inochi2dExport.ts');
+
+  const rgba = new Uint8Array([
+    200, 180, 160, 0,
+    200, 100, 50, 128,
+  ]);
+  const premul = premultiplyRgba(rgba);
+  assert.deepEqual(Array.from(premul), [0, 0, 0, 0, 100, 50, 25, 128]);
+
+  const pngBytes = await encodePngRgba(2, 1, premul);
+  const decoded = PNG.sync.read(Buffer.from(pngBytes));
+  assert.equal(decoded.width, 2);
+  assert.equal(decoded.height, 1);
+  assert.deepEqual(Array.from(decoded.data), Array.from(premul));
+});
+
+test('exportInochi2DPuppet defaults to .inx, prepends 1x1 transparent dummy at slot 0, and supports .inp', async () => {
+  const { PNG } = await import('pngjs');
   const { parseRigManifest } = await import('../src/characters/parseRig.ts');
   const { exportInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
 
@@ -258,7 +283,17 @@ test('exportInochi2DPuppet defaults to .inx and supports .inp with identical bin
     const bytesInx = new Uint8Array(await resInx.blob.arrayBuffer());
     const bytesInp = new Uint8Array(await resInp.blob.arrayBuffer());
     assert.deepEqual(bytesInx, bytesInp);
-    assert.equal(new TextDecoder().decode(bytesInx.subarray(0, 7)), 'TRNSRTS');
+    const dv = new DataView(bytesInx.buffer, bytesInx.byteOffset, bytesInx.byteLength);
+    const jsonLen = dv.getUint32(8, false);
+    const texOff = 12 + jsonLen;
+    assert.equal(new TextDecoder().decode(bytesInx.subarray(texOff, texOff + 8)), 'TEX_SECT');
+    assert.equal(dv.getUint32(texOff + 8, false), 2);
+    const slot0Len = dv.getUint32(texOff + 12, false);
+    const slot0Bytes = bytesInx.subarray(texOff + 17, texOff + 17 + slot0Len);
+    const slot0Png = PNG.sync.read(Buffer.from(slot0Bytes));
+    assert.equal(slot0Png.width, 1);
+    assert.equal(slot0Png.height, 1);
+    assert.deepEqual(Array.from(slot0Png.data), [0, 0, 0, 0]);
   } finally {
     globalThis.fetch = origFetch;
   }

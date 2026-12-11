@@ -9,7 +9,7 @@ import {
   type ParamValues,
   type RigManifest,
 } from '../types/live2d.ts';
-import { ByteWriter } from './binary.ts';
+import { ByteWriter, crc32 } from './binary.ts';
 
 export const INOCHI_VERSION = 'v0.8.7';
 export const NO_TEXTURE = 4294967295;
@@ -128,11 +128,10 @@ interface InochiPartNode extends InochiNode {
     indices: number[];
     origin: [number, number];
   };
-  textures: [number, number, number];
+  textures: number[];
   blend_mode: 'Normal';
   tint: [number, number, number];
   screenTint: [number, number, number];
-  emissionStrength: number;
   masks?: Array<{ source: number; mode: 'Mask' }>;
   mask_threshold: number;
   opacity: number;
@@ -174,6 +173,7 @@ export interface InochiPuppet {
     version: string;
     rigger: string;
     artist: string;
+    rights: null;
     copyright: string;
     licenseURL: string;
     contact: string;
@@ -188,7 +188,6 @@ export interface InochiPuppet {
   nodes: InochiNode;
   param: InochiParam[];
   automation: never[];
-  animations: Record<string, never>;
 }
 
 const GROUP_NODES: ReadonlyArray<{ id: Live2DPartMeta['group']; uuid: number; name: string }> = [
@@ -410,11 +409,10 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
       },
       lockToRoot: false,
       mesh: buildPartMesh(part, restPos),
-      textures: [idx, NO_TEXTURE, NO_TEXTURE],
+      textures: [idx + 1],
       blend_mode: 'Normal',
       tint: [1, 1, 1],
       screenTint: [0, 0, 0],
-      emissionStrength: 1,
       mask_threshold: 0.32,
       opacity: round4(restOpacity),
     };
@@ -593,10 +591,50 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
   }
 
   for (let i = 0; i < parts.length; i++) {
-    const winner = bestOpacityBinding.get(parts[i].id);
+    const part = parts[i];
+    const partUuid = 100 + i;
+    const winner = bestOpacityBinding.get(part.id);
     if (winner) {
-      builtParams[winner.paramIndex].bindings.push(winner.binding);
-      partNodes[i].opacity = round4(parts[i].opacity);
+      const winnerParam = builtParams[winner.paramIndex];
+      winnerParam.bindings.push(winner.binding);
+      partNodes[i].opacity = round4(part.opacity);
+
+      // inox2d ignores "opacity" bindings, so collapse hidden keypoints to local (0,0).
+      const restPos = restPositionsByPart.get(part.id)!;
+      const vertCount = restPos.length / 2;
+      const opVals = winner.binding.values;
+      const hasHidden = opVals.some((row) => row.some((v) => v < 0.05));
+      if (hasHidden) {
+        let deform = winnerParam.bindings.find(
+          (b): b is InochiDeformBinding => b.node === partUuid && b.param_name === 'deform'
+        );
+        if (!deform) {
+          const emptyRow = () =>
+            Array.from({ length: vertCount }, (): [number, number] => [0, 0]);
+          deform = {
+            node: partUuid,
+            param_name: 'deform',
+            values: opVals.map((row) => row.map(() => emptyRow())),
+            isSet: opVals.map((row) => row.map(() => true)),
+            interpolate_mode: 'Linear',
+          };
+          winnerParam.bindings.push(deform);
+        }
+        const collapseRow = Array.from({ length: vertCount }, (_, v): [number, number] => [
+          round2(part.pivot[0] - restPos[v * 2]),
+          round2(part.pivot[1] - restPos[v * 2 + 1]),
+        ]);
+        for (let ix = 0; ix < opVals.length; ix++) {
+          for (let iy = 0; iy < opVals[ix].length; iy++) {
+            if (opVals[ix][iy] < 0.05) {
+              deform.values[ix][iy] = collapseRow.map(([dx, dy]) => [dx, dy]);
+            }
+          }
+        }
+      }
+    } else if (samplePose && (restOpacityByPart.get(part.id) ?? part.opacity) < 0.01) {
+      partNodes[i].enabled = false;
+      partNodes[i].opacity = 0;
     }
   }
 
@@ -610,6 +648,7 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
       version: INOCHI_VERSION,
       rigger: 'Studio',
       artist: '',
+      rights: null,
       copyright: '',
       licenseURL: '',
       contact: '',
@@ -624,7 +663,6 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
     nodes: rootNode,
     param: finalParams,
     automation: [],
-    animations: {},
   };
 }
 
@@ -666,6 +704,95 @@ async function fetchPngBytes(src: string): Promise<Uint8Array> {
   return bytes;
 }
 
+export function premultiplyRgba(rgba: Uint8Array): Uint8Array {
+  const out = new Uint8Array(rgba.length);
+  for (let i = 0; i < rgba.length; i += 4) {
+    const a = rgba[i + 3];
+    if (a === 0) continue;
+    if (a === 255) {
+      out[i] = rgba[i];
+      out[i + 1] = rgba[i + 1];
+      out[i + 2] = rgba[i + 2];
+      out[i + 3] = 255;
+    } else {
+      out[i] = Math.round((rgba[i] * a) / 255);
+      out[i + 1] = Math.round((rgba[i + 1] * a) / 255);
+      out[i + 2] = Math.round((rgba[i + 2] * a) / 255);
+      out[i + 3] = a;
+    }
+  }
+  return out;
+}
+
+function writePngChunk(w: ByteWriter, type: string, data: Uint8Array): void {
+  const payload = new Uint8Array(4 + data.length);
+  for (let i = 0; i < 4; i++) payload[i] = type.charCodeAt(i) & 0xff;
+  payload.set(data, 4);
+  w.u32(data.length);
+  w.bytes(payload);
+  w.u32(crc32(payload));
+}
+
+export async function encodePngRgba(
+  width: number,
+  height: number,
+  rgba: Uint8Array
+): Promise<Uint8Array> {
+  const stride = width * 4;
+  const raw = new Uint8Array(height * (1 + stride));
+  for (let y = 0; y < height; y++) {
+    raw[y * (1 + stride)] = 0;
+    raw.set(rgba.subarray(y * stride, (y + 1) * stride), y * (1 + stride) + 1);
+  }
+  const cs = new CompressionStream('deflate');
+  const writer = cs.writable.getWriter();
+  await writer.write(raw);
+  await writer.close();
+  const idat = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+
+  const ihdr = new ByteWriter(13);
+  ihdr.u32(width);
+  ihdr.u32(height);
+  ihdr.u8(8);
+  ihdr.u8(6);
+  ihdr.u8(0);
+  ihdr.u8(0);
+  ihdr.u8(0);
+
+  const png = new ByteWriter(64 + idat.length);
+  png.bytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  writePngChunk(png, 'IHDR', ihdr.finish());
+  writePngChunk(png, 'IDAT', idat);
+  writePngChunk(png, 'IEND', new Uint8Array(0));
+  return png.finish();
+}
+
+async function premultiplyPngBytes(rawPng: Uint8Array): Promise<Uint8Array> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
+    return rawPng;
+  }
+  const blob = new Blob([rawPng.slice().buffer], { type: 'image/png' });
+  const bitmap = await createImageBitmap(blob, {
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
+  const width = bitmap.width;
+  const height = bitmap.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    bitmap.close();
+    throw new Error('2D canvas is unavailable');
+  }
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const data = ctx.getImageData(0, 0, width, height).data;
+  const premul = premultiplyRgba(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  return encodePngRgba(width, height, premul);
+}
+
 export async function exportInochi2DPuppet(
   input: Inochi2DExportInput
 ): Promise<Inochi2DExportResult> {
@@ -673,9 +800,10 @@ export async function exportInochi2DPuppet(
   const parts = [...manifest.parts].sort((a, b) => a.zIndex - b.zIndex);
   if (parts.length === 0) throw new Error('This rig has no parts to export');
 
-  const textures: Uint8Array[] = [];
+  const dummyTransparent = await encodePngRgba(1, 1, new Uint8Array(4));
+  const textures: Uint8Array[] = [dummyTransparent];
   for (let i = 0; i < parts.length; i++) {
-    textures.push(await fetchPngBytes(parts[i].src));
+    textures.push(await premultiplyPngBytes(await fetchPngBytes(parts[i].src)));
     onProgress?.((i + 1) / parts.length);
   }
 
