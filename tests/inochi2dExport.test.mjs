@@ -298,3 +298,26 @@ test('exportInochi2DPuppet defaults to .inx, prepends 1x1 transparent dummy at s
     globalThis.fetch = origFetch;
   }
 });
+
+test('encodePngRgba drains deflate stream concurrently on large incompressible image', async () => {
+  const { PNG } = await import('pngjs');
+  const { encodePngRgba } = await import('../src/export/inochi2dExport.ts');
+
+  const w = 256;
+  const h = 256;
+  const rgba = new Uint8Array(w * h * 4);
+  let state = 0x12345678;
+  for (let i = 0; i < rgba.length; i += 4) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    rgba[i] = state & 0xff;
+    rgba[i + 1] = (state >>> 8) & 0xff;
+    rgba[i + 2] = (state >>> 16) & 0xff;
+    rgba[i + 3] = 255;
+  }
+
+  const pngBytes = await encodePngRgba(w, h, rgba);
+  const decoded = PNG.sync.read(Buffer.from(pngBytes));
+  assert.equal(decoded.width, w);
+  assert.equal(decoded.height, h);
+  assert.deepEqual(Buffer.from(decoded.data), Buffer.from(rgba));
+});

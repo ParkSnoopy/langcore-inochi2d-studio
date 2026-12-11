@@ -746,9 +746,11 @@ export async function encodePngRgba(
   }
   const cs = new CompressionStream('deflate');
   const writer = cs.writable.getWriter();
-  await writer.write(raw);
-  await writer.close();
-  const idat = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  const [idatBuf] = await Promise.all([
+    new Response(cs.readable).arrayBuffer(),
+    writer.write(raw).then(() => writer.close()),
+  ]);
+  const idat = new Uint8Array(idatBuf);
 
   const ihdr = new ByteWriter(13);
   ihdr.u32(width);
