@@ -99,4 +99,14 @@ Write a deterministic Node + `pngjs` pipeline that:
 3. Extracts facial micro-layers cleanly (separating sclera, iris, dual highlights, upper/lower lashes, crease, closed lids, mouth cavity/teeth/tongue/lips).
 4. Crops every part to its tight alpha bounding box with `pad = 8px` (prevents WebGL linear sampling edge bleed).
 5. Emits `public/model/parts/<id>.png` and `public/model/rig.json` with exact `bounds`, normalized `pivot`, `meshCols`, `meshRows`, `zIndex`, and relative `./model/parts/<id>.png` paths.
-6. Verify extracted parts by compositing them in `zIndex` order to a sanity PNG and inspecting with `read_file` before writing renderer code.
+6. **Clean Eye Extraction Contract**:
+   - Measure true iris centroids from the master sheet (`eyeRCenter`, `eyeLCenter`).
+   - Extract `lashes_upper` strictly above the iris (`y <= cy - 7` or outer wing outside iris) so `lashes_upper` never carves horizontal holes into `iris`; clean with `keepLargestComponents(png, 1)`.
+   - Extract `crease` and `lashes_lower` with color-separation + `removeSmallIslands` / `keepLargestComponents` to eliminate stray dots.
+   - Build `sclera` via `buildScleraInsideLashes(lashesUpper, cx, cy, rx, ry)` so `sclera.minY >= lashes_upper.minY` (never peeks as a white bar above lashes).
+   - When bangs heavily overlap lashes/crease, generate a hair-free isolated `eyes_open.png` via Chromium + Gemini Web.
+7. **Shoulder Seam Contract**:
+   - **Sleeved tops** (`jacket_torso` + sleeved `arm_R`/`arm_L`): trim bare `body_inner` shoulder/upper-arm stumps inside the torso ribcage across the full sleeve height, and place sleeved `arm_R`/`arm_L` above `body_inner` and below `jacket_torso` so bare skin never pokes over sleeves.
+   - **Sleeveless/strap tops**: give `arm_R`/`arm_L` a smooth rounded shoulder cap extending behind `body_inner` straps centered at the shoulder pivot so `±12°` arm swing shows zero gap or contour kink.
+8. Run `npm run check:fidelity -- public/characters/<id>/rig.json <master_front.png> --dump out.png` and `npm run verify:live -- <id> live_3x.png`; inspect both zoomed contact sheets with `read_file` before committing.
+9. Verify extracted parts by compositing them in `zIndex` order to a sanity PNG and inspecting with `read_file` before writing renderer code.

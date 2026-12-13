@@ -11,7 +11,9 @@ import {
   extractLayerAlpha,
   hasNativeAlpha,
   isJpegBuffer,
+  keepLargestComponents,
   loadRequiredPng,
+  removeSmallIslands,
 } from '../scripts/rigkit/index.mjs';
 
 function sheet(w, h, paint) {
@@ -121,4 +123,22 @@ test('loadRequiredPng names JPEG data even behind a .png extension', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('removeSmallIslands and keepLargestComponents strip stray speckles', () => {
+  const src = sheet(20, 20, (x, y) => {
+    if (x >= 4 && x <= 11 && y >= 4 && y <= 11) return [50, 80, 90, 255]; // 64px main blob
+    if (x === 1 && y === 1) return [50, 80, 90, 255]; // 1px speckle
+    if (x >= 16 && x <= 17 && y >= 16 && y <= 17) return [50, 80, 90, 255]; // 4px speckle
+    return [0, 0, 0, 0];
+  });
+  const cleaned = removeSmallIslands(src, 10);
+  assert.equal(px(cleaned, 1, 1)[3], 0);
+  assert.equal(px(cleaned, 16, 16)[3], 0);
+  assert.equal(px(cleaned, 6, 6)[3], 255);
+
+  const largest = keepLargestComponents(src, 1);
+  assert.equal(px(largest, 1, 1)[3], 0);
+  assert.equal(px(largest, 16, 16)[3], 0);
+  assert.equal(px(largest, 6, 6)[3], 255);
 });

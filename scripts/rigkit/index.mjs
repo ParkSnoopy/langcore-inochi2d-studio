@@ -456,3 +456,155 @@ export function createAtomicPackWriter(targetDir, packId, width, height) {
 
   return { registerPart, writeAvatar, commit, abort };
 }
+
+/**
+ * Find 8-connected components of pixels with alpha >= alphaThreshold,
+ * sorted descending by pixel count.
+ */
+export function findConnectedComponents(png, alphaThreshold = 20) {
+  const { width: W, height: H, data } = png;
+  const visited = new Uint8Array(W * H);
+  const components = [];
+  const queue = [];
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const start = y * W + x;
+      if (visited[start] || data[start * 4 + 3] < alphaThreshold) continue;
+      visited[start] = 1;
+      queue.length = 0;
+      queue.push(start);
+      let head = 0;
+      let minX = x, maxX = x, minY = y, maxY = y;
+      let sumX = 0, sumY = 0;
+      const pixels = [];
+
+      while (head < queue.length) {
+        const p = queue[head++];
+        const px = p % W;
+        const py = (p - px) / W;
+        pixels.push(p);
+        sumX += px;
+        sumY += py;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = py + dy;
+          if (ny < 0 || ny >= H) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = px + dx;
+            if (nx < 0 || nx >= W) continue;
+            const np = ny * W + nx;
+            if (!visited[np] && data[np * 4 + 3] >= alphaThreshold) {
+              visited[np] = 1;
+              queue.push(np);
+            }
+          }
+        }
+      }
+
+      const count = pixels.length;
+      components.push({
+        count,
+        minX,
+        minY,
+        maxX,
+        maxY,
+        cx: sumX / count,
+        cy: sumY / count,
+        pixels,
+      });
+    }
+  }
+
+  components.sort((a, b) => b.count - a.count);
+  return components;
+}
+
+/**
+ * Zero RGBA of connected components smaller than minPixels, returning a cleaned copy.
+ */
+export function removeSmallIslands(png, minPixels = 10, alphaThreshold = 20) {
+  const out = new PNG({ width: png.width, height: png.height });
+  png.data.copy(out.data);
+  const comps = findConnectedComponents(out, alphaThreshold);
+  for (const c of comps) {
+    if (c.count >= minPixels) continue;
+    for (const p of c.pixels) {
+      const i = p * 4;
+      out.data[i] = 0;
+      out.data[i + 1] = 0;
+      out.data[i + 2] = 0;
+      out.data[i + 3] = 0;
+    }
+  }
+  return out;
+}
+
+/**
+ * Keep only the top maxKeep largest connected components, zeroing all others.
+ */
+export function keepLargestComponents(png, maxKeep = 1, alphaThreshold = 20) {
+  const out = new PNG({ width: png.width, height: png.height });
+  png.data.copy(out.data);
+  const comps = findConnectedComponents(out, alphaThreshold);
+  for (let idx = maxKeep; idx < comps.length; idx++) {
+    for (const p of comps[idx].pixels) {
+      const i = p * 4;
+      out.data[i] = 0;
+      out.data[i + 1] = 0;
+      out.data[i + 2] = 0;
+      out.data[i + 3] = 0;
+    }
+  }
+  return out;
+}
+
+/**
+ * Build a smooth off-white sclera ellipse centered at (cx, cy) clipped strictly
+ * below the upper-lash minimum Y per column so sclera never peeks above lashes.
+ */
+export function buildScleraInsideLashes(upperLashPng, cx, cy, rx, ry) {
+  const { width: W, height: H, data } = upperLashPng;
+  const out = createEmpty(W, H);
+  const colMinY = new Int32Array(W).fill(H);
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      if (data[(y * W + x) * 4 + 3] >= 40) {
+        colMinY[x] = y;
+        break;
+      }
+    }
+  }
+
+  const x0 = Math.max(0, Math.floor(cx - rx - 1));
+  const x1 = Math.min(W - 1, Math.ceil(cx + rx + 1));
+  const y0 = Math.max(0, Math.floor(cy - ry - 1));
+  const y1 = Math.min(H - 1, Math.ceil(cy + ry + 1));
+
+  for (let x = x0; x <= x1; x++) {
+    // Require upper lash coverage (or immediate neighbor) so sclera doesn't float outside lid.
+    let lashTop = colMinY[x];
+    if (lashTop >= H) {
+      const l = x > 0 ? colMinY[x - 1] : H;
+      const r = x + 1 < W ? colMinY[x + 1] : H;
+      lashTop = Math.min(l, r);
+    }
+    const minAllowedY = lashTop < H ? lashTop + 1 : Math.ceil(cy);
+    for (let y = Math.max(y0, minAllowedY); y <= y1; y++) {
+      const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
+      if (d > 1.0) continue;
+      const shade = clamp((cy - 2 - y) / Math.max(4, ry * 0.7), 0, 1);
+      const i = (y * W + x) * 4;
+      out.data[i] = Math.round(251 - shade * 30);
+      out.data[i + 1] = Math.round(248 - shade * 28);
+      out.data[i + 2] = Math.round(250 - shade * 20);
+      out.data[i + 3] = Math.round(255 * clamp((1.0 - d) / 0.1, 0, 1));
+    }
+  }
+  return out;
+}
