@@ -114,7 +114,7 @@ export interface Inochi2DExportResult {
 interface InochiNode {
   uuid: number;
   name: string;
-  type: 'Node' | 'Part';
+  type: 'Node' | 'Part' | 'SimplePhysics';
   enabled: boolean;
   zsort: number;
   transform: {
@@ -124,6 +124,20 @@ interface InochiNode {
   };
   lockToRoot: boolean;
   children?: InochiNode[];
+}
+
+interface InochiSimplePhysicsNode extends InochiNode {
+  type: 'SimplePhysics';
+  param: number;
+  model_type: 'Pendulum' | 'SpringPendulum';
+  map_mode: 'AngleLength' | 'LengthAngle' | 'XY' | 'YX';
+  gravity: number;
+  length: number;
+  frequency: number;
+  angle_damping: number;
+  length_damping: number;
+  output_scale: [number, number];
+  local_only: boolean;
 }
 
 interface InochiPartNode extends InochiNode {
@@ -347,10 +361,10 @@ function fitRigid2D(
 
 function build1DAxisPoints(def: ParamDefinition): number[] {
   if (def.id === 'ParamEyeLOpen' || def.id === 'ParamEyeROpen') {
-    return [0, 0.42, 0.82, 0.84, 1];
+    return [0, 0.35, 0.68, 0.8, 0.9, 1];
   }
   if (def.id === 'ParamMouthOpenY') {
-    return [0, 0.1, 0.14, 0.45, 0.75, 1];
+    return [0, 0.06, 0.14, 0.25, 0.5, 0.75, 1];
   }
   if (def.id === 'ParamMouthPucker' || def.id === 'ParamMouthFunnel') {
     return [0, 0.3, 0.8, 1];
@@ -401,7 +415,7 @@ const INOCHI_1D_OVERRIDES: Partial<
     defaultValue: 0,
     sampleMin: 1,
     sampleMax: 0,
-    axisPoints: [0, 0.42, 0.82, 0.84, 1],
+    axisPoints: [0, 0.35, 0.68, 0.8, 0.9, 1],
   },
   ParamEyeROpen: {
     name: 'Eye:: Right:: Blink',
@@ -410,7 +424,7 @@ const INOCHI_1D_OVERRIDES: Partial<
     defaultValue: 0,
     sampleMin: 1,
     sampleMax: 0,
-    axisPoints: [0, 0.42, 0.82, 0.84, 1],
+    axisPoints: [0, 0.35, 0.68, 0.8, 0.9, 1],
   },
   ParamMouthOpenY: {
     name: 'Mouth:: Shape',
@@ -419,7 +433,7 @@ const INOCHI_1D_OVERRIDES: Partial<
     defaultValue: 0,
     sampleMin: 0,
     sampleMax: 1,
-    axisPoints: [0, 0.1, 0.14, 0.45, 0.75, 1],
+    axisPoints: [0, 0.06, 0.14, 0.25, 0.5, 0.75, 1],
   },
   ParamMouthForm: {
     name: 'Mouth:: Width',
@@ -455,6 +469,7 @@ function buildParamSpecs(): ParamSpec[] {
     const xd = byId.get(pair.xId);
     const yd = byId.get(pair.yId);
     if (!xd || !yd) continue;
+    const isHeadTurn = pair.xId === 'ParamAngleX';
     specs.push({
       uuid: uuid++,
       name: pair.name,
@@ -464,10 +479,15 @@ function buildParamSpecs(): ParamSpec[] {
       defaults: [0, 0],
       sampleMin: [xd.min, yd.min],
       sampleMax: [xd.max, yd.max],
-      axisPoints: [
-        [0, 0.5, 1],
-        [0, 0.5, 1],
-      ],
+      axisPoints: isHeadTurn
+        ? [
+            [0, 0.25, 0.5, 0.75, 1],
+            [0, 0.25, 0.5, 0.75, 1],
+          ]
+        : [
+            [0, 0.5, 1],
+            [0, 0.5, 1],
+          ],
       xId: xd.id,
       yId: yd.id,
     });
@@ -687,7 +707,8 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
       let maxBRz = 0, maxHTx = 0, maxHTy = 0, maxHRz = 0;
       const isBodyRoll = spec.xId === 'ParamBodyAngleZ';
       const isHeadRoll = spec.xId === 'ParamAngleZ';
-      const isHeadCarry = spec.xId === 'ParamBodyAngleX' || spec.xId === 'ParamBreath';
+      const isHeadYaw = spec.xId === 'ParamAngleX';
+      const isHeadCarry = isHeadYaw || spec.xId === 'ParamBodyAngleX' || spec.xId === 'ParamBreath';
       const refRest = refHeadPart ? restPositionsByPart.get(refHeadPart.id) : null;
 
       for (let ix = 0; ix < xPts.length; ix++) {
@@ -719,8 +740,9 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
                   sdx += refPose[v * 2] - refRest[v * 2];
                   sdy += refPose[v * 2 + 1] - refRest[v * 2 + 1];
                 }
-                hTx = sdx / n;
-                hTy = sdy / n;
+                const carryScale = isHeadYaw ? 0.55 : 1;
+                hTx = (sdx / n) * carryScale;
+                hTy = (sdy / n) * carryScale;
                 if (Math.abs(hTx) > maxHTx) maxHTx = Math.abs(hTx);
                 if (Math.abs(hTy) > maxHTy) maxHTy = Math.abs(hTy);
               }
@@ -890,46 +912,11 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
-    const partUuid = 100 + i;
     const winner = bestOpacityBinding.get(part.id);
     if (winner) {
       const winnerParam = builtParams[winner.paramIndex];
       winnerParam.bindings.push(winner.binding);
       partNodes[i].opacity = round4(part.opacity);
-
-      // inox2d ignores "opacity" bindings, so collapse hidden keypoints to local (0,0).
-      const restPos = restPositionsByPart.get(part.id)!;
-      const vertCount = restPos.length / 2;
-      const opVals = winner.binding.values;
-      const hasHidden = opVals.some((row) => row.some((v) => v < 0.48));
-      if (hasHidden) {
-        let deform = winnerParam.bindings.find(
-          (b): b is InochiDeformBinding => b.node === partUuid && b.param_name === 'deform'
-        );
-        if (!deform) {
-          const emptyRow = () =>
-            Array.from({ length: vertCount }, (): [number, number] => [0, 0]);
-          deform = {
-            node: partUuid,
-            param_name: 'deform',
-            values: opVals.map((row) => row.map(() => emptyRow())),
-            isSet: opVals.map((row) => row.map(() => true)),
-            interpolate_mode: 'Linear',
-          };
-          winnerParam.bindings.push(deform);
-        }
-        const collapseRow = Array.from({ length: vertCount }, (_, v): [number, number] => [
-          round2(part.pivot[0] - restPos[v * 2]),
-          round2(part.pivot[1] - restPos[v * 2 + 1]),
-        ]);
-        for (let ix = 0; ix < opVals.length; ix++) {
-          for (let iy = 0; iy < opVals[ix].length; iy++) {
-            if (opVals[ix][iy] < 0.48) {
-              deform.values[ix][iy] = collapseRow.map(([dx, dy]) => [dx, dy]);
-            }
-          }
-        }
-      }
     } else if (samplePose && (restOpacityByPart.get(part.id) ?? part.opacity) < 0.01) {
       partNodes[i].enabled = false;
       partNodes[i].opacity = 0;
@@ -939,6 +926,71 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
   const finalParams = samplePose
     ? builtParams.filter((p) => p.bindings.length > 0)
     : builtParams;
+
+  if (samplePose) {
+    const paramUuidByXId = new Map<ParamId, number>();
+    for (let i = 0; i < specs.length; i++) {
+      if (builtParams[i].bindings.length > 0) paramUuidByXId.set(specs[i].xId, specs[i].uuid);
+    }
+    const physicsDefs: ReadonlyArray<{
+      xId: ParamId;
+      name: string;
+      parent: 'head' | 'body';
+      offset: [number, number];
+      model_type: 'Pendulum' | 'SpringPendulum';
+      map_mode: 'XY' | 'YX';
+      length: number;
+      frequency: number;
+      angle_damping: number;
+      length_damping: number;
+      output_scale: [number, number];
+    }> = [
+      { xId: 'ParamHairFront', name: 'Physics:: Bangs', parent: 'head', offset: [0, -140], model_type: 'Pendulum', map_mode: 'XY', length: 70, frequency: 1, angle_damping: 0.78, length_damping: 0.78, output_scale: [1.0, 0] },
+      { xId: 'ParamHairSide1', name: 'Physics:: Side Hair Mid', parent: 'head', offset: [0, -100], model_type: 'Pendulum', map_mode: 'XY', length: 90, frequency: 1, angle_damping: 0.72, length_damping: 0.72, output_scale: [1.1, 0] },
+      { xId: 'ParamHairSide2', name: 'Physics:: Side Hair Tip', parent: 'head', offset: [0, -80], model_type: 'Pendulum', map_mode: 'XY', length: 120, frequency: 1, angle_damping: 0.66, length_damping: 0.66, output_scale: [1.3, 0] },
+      { xId: 'ParamHairBack1', name: 'Physics:: Back Hair Mid', parent: 'head', offset: [0, -110], model_type: 'Pendulum', map_mode: 'XY', length: 105, frequency: 1, angle_damping: 0.74, length_damping: 0.74, output_scale: [1.1, 0] },
+      { xId: 'ParamHairBack2', name: 'Physics:: Back Hair Tip', parent: 'head', offset: [0, -80], model_type: 'Pendulum', map_mode: 'XY', length: 135, frequency: 1, angle_damping: 0.68, length_damping: 0.68, output_scale: [1.35, 0] },
+      { xId: 'ParamAhoge', name: 'Physics:: Ahoge', parent: 'head', offset: [0, -170], model_type: 'Pendulum', map_mode: 'XY', length: 55, frequency: 1, angle_damping: 0.58, length_damping: 0.6, output_scale: [1.4, 0] },
+      { xId: 'ParamCatEarBounce', name: 'Physics:: Cat Ear', parent: 'head', offset: [0, -150], model_type: 'SpringPendulum', map_mode: 'YX', length: 55, frequency: 2.8, angle_damping: 0.65, length_damping: 0.65, output_scale: [-1.0, 0] },
+      { xId: 'ParamEyeJellyX', name: 'Physics:: Eye Jelly X', parent: 'head', offset: [0, -60], model_type: 'SpringPendulum', map_mode: 'XY', length: 50, frequency: 3.0, angle_damping: 0.62, length_damping: 0.65, output_scale: [0.9, 0] },
+      { xId: 'ParamEyeJellyY', name: 'Physics:: Eye Jelly Y', parent: 'head', offset: [0, -60], model_type: 'SpringPendulum', map_mode: 'YX', length: 50, frequency: 3.0, angle_damping: 0.62, length_damping: 0.65, output_scale: [-0.9, 0] },
+      { xId: 'ParamLashWiggle', name: 'Physics:: Lash Wiggle', parent: 'head', offset: [0, -65], model_type: 'SpringPendulum', map_mode: 'YX', length: 45, frequency: 3.2, angle_damping: 0.68, length_damping: 0.7, output_scale: [-0.8, 0] },
+      { xId: 'ParamSkirtSway', name: 'Physics:: Skirt', parent: 'body', offset: [0, -260], model_type: 'Pendulum', map_mode: 'XY', length: 130, frequency: 1, angle_damping: 0.72, length_damping: 0.72, output_scale: [1.2, 0] },
+      { xId: 'ParamRibbonSway', name: 'Physics:: Ribbon', parent: 'body', offset: [0, -320], model_type: 'Pendulum', map_mode: 'XY', length: 110, frequency: 1, angle_damping: 0.64, length_damping: 0.64, output_scale: [1.3, 0] },
+      { xId: 'ParamTailSway', name: 'Physics:: Tail', parent: 'body', offset: [0, -220], model_type: 'Pendulum', map_mode: 'XY', length: 140, frequency: 1, angle_damping: 0.62, length_damping: 0.62, output_scale: [1.3, 0] },
+      { xId: 'ParamBustX', name: 'Physics:: Bust Sway', parent: 'body', offset: [0, -520], model_type: 'SpringPendulum', map_mode: 'XY', length: 55, frequency: 2.6, angle_damping: 0.62, length_damping: 0.65, output_scale: [1.1, 0] },
+      { xId: 'ParamBustY', name: 'Physics:: Bust Bounce', parent: 'body', offset: [0, -520], model_type: 'SpringPendulum', map_mode: 'YX', length: 55, frequency: 2.6, angle_damping: 0.62, length_damping: 0.65, output_scale: [-1.1, 0] },
+    ];
+    let physUuid = 5000;
+    for (const def of physicsDefs) {
+      const paramUuid = paramUuidByXId.get(def.xId);
+      if (paramUuid === undefined) continue;
+      const physNode: InochiSimplePhysicsNode = {
+        uuid: physUuid++,
+        name: def.name,
+        type: 'SimplePhysics',
+        enabled: true,
+        zsort: 0,
+        transform: { trans: [def.offset[0], def.offset[1], 0], rot: [0, 0, 0], scale: [1, 1] },
+        lockToRoot: false,
+        param: paramUuid,
+        model_type: def.model_type,
+        map_mode: def.map_mode,
+        gravity: 1,
+        length: def.length,
+        frequency: def.frequency,
+        angle_damping: def.angle_damping,
+        length_damping: def.length_damping,
+        output_scale: def.output_scale,
+        local_only: false,
+      };
+      if (def.parent === 'head' && headDirectChildren.length > 0) {
+        headDirectChildren.push(physNode);
+      } else {
+        bodyDirectChildren.push(physNode);
+      }
+    }
+  }
 
   return {
     meta: {

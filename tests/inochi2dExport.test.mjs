@@ -192,13 +192,16 @@ test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePo
   assert.deepEqual(yawPitch.max, [1, 1]);
   assert.deepEqual(yawPitch.defaults, [0, 0]);
   const faceDeform = yawPitch.bindings.find((b) => b.param_name === 'deform');
-  assert.ok(faceDeform);
-  assert.equal(faceDeform.values.length, 3);
-  assert.equal(faceDeform.values[0].length, 3);
-  assert.equal(faceDeform.isSet.length, 3);
-  assert.equal(faceDeform.isSet[0].length, 3);
-  assert.deepEqual(faceDeform.values[1][1][0], [0, 0]);
-  assert.deepEqual(faceDeform.values[2][2][0], [15, 7.5]);
+  const headTx = yawPitch.bindings.find((b) => b.node === 11 && b.param_name === 'transform.t.x');
+  const headTy = yawPitch.bindings.find((b) => b.node === 11 && b.param_name === 'transform.t.y');
+  assert.ok(faceDeform && headTx && headTy);
+  assert.equal(faceDeform.values.length, 5);
+  assert.equal(faceDeform.values[0].length, 5);
+  assert.equal(faceDeform.isSet.length, 5);
+  assert.equal(faceDeform.isSet[0].length, 5);
+  assert.deepEqual(faceDeform.values[2][2][0], [0, 0]);
+  assert.ok(Math.abs(headTx.values[4][4] + faceDeform.values[4][4][0][0] - 15) < 0.02);
+  assert.ok(Math.abs(headTy.values[4][4] + faceDeform.values[4][4][0][1] - 7.5) < 0.02);
 
   const eyeBlinkL = puppet.param.find((p) => p.name === 'Eye:: Left:: Blink');
   assert.ok(eyeBlinkL);
@@ -207,20 +210,14 @@ test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePo
   assert.deepEqual(eyeBlinkL.max, [1, 1]);
   assert.deepEqual(eyeBlinkL.defaults, [0, 0]);
   assert.equal(eyeBlinkL.axis_points[1].length, 1);
-  assert.equal(eyeBlinkL.bindings.length, 2);
+  assert.equal(eyeBlinkL.bindings.length, 1);
   const eyeOpBinding = eyeBlinkL.bindings.find((b) => b.param_name === 'opacity');
-  const eyeDeformBinding = eyeBlinkL.bindings.find((b) => b.param_name === 'deform');
-  assert.ok(eyeOpBinding && eyeDeformBinding);
+  assert.ok(eyeOpBinding);
   assert.equal(eyeOpBinding.node, 101);
-  assert.deepEqual(eyeOpBinding.values, [[0], [0], [0.4375], [0.5], [1]]);
-  assert.deepEqual(eyeDeformBinding.values[3][0][0], [0, 0]);
-  assert.deepEqual(eyeDeformBinding.values[4][0][0], [0, 0]);
+  assert.deepEqual(eyeOpBinding.values, [[0], [0], [0], [0.375], [0.6875], [1]]);
   const parts = collectParts(puppet.nodes);
   const eyeClosedNode = parts.find((p) => p.name === 'eye_L_closed');
   const mouthPoutNode = parts.find((p) => p.name === 'mouth_pout');
-  assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[0][0][0][idx]), [0, 0]);
-  assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[1][0][0][idx]), [0, 0]);
-  assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[2][0][0][idx]), [0, 0]);
   assert.equal(eyeClosedNode?.opacity, 1);
   assert.equal(mouthPoutNode?.enabled, false);
   assert.equal(mouthPoutNode?.opacity, 0);
@@ -496,4 +493,52 @@ test('buildInochi2DPuppet factors Head:: Roll and Body:: Roll into hierarchical 
   assert.ok(bodyRz);
   assert.ok(Math.abs(bodyRz.values[4][0] - (12 * Math.PI) / 180) < 0.001);
   assert.equal(bodyRoll.bindings.some((b) => b.param_name === 'deform'), false);
+});
+
+test('buildInochi2DPuppet emits SimplePhysics nodes for active physics params', async () => {
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const { buildInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
+
+  const manifest = parseRigManifest(
+    {
+      schema: 2,
+      modelName: 'PhysicsTest',
+      canvasWidth: 200,
+      canvasHeight: 200,
+      headPivot: [100, 80],
+      eyeLCenter: [115, 65],
+      eyeRCenter: [85, 65],
+      mouthCenter: [100, 95],
+      parts: [
+        {
+          id: 'back_hair',
+          group: 'hair',
+          zIndex: 0,
+          pivot: [100, 80],
+          meshCols: 1,
+          meshRows: 1,
+          src: './hair.png',
+          bounds: { x: 70, y: 50, w: 60, h: 100 },
+          visible: true,
+          opacity: 1,
+        },
+      ],
+    },
+    'phys-pack'
+  );
+  const rest = new Float32Array([70, 50, 130, 50, 70, 150, 130, 150]);
+  const samplePose = (params) => {
+    const pos = new Float32Array(rest);
+    pos[4] += params.ParamHairBack2 * 10;
+    pos[6] += params.ParamHairBack2 * 10;
+    return new Map([['back_hair', { positions: pos, opacity: 1 }]]);
+  };
+  const puppet = buildInochi2DPuppet({ manifest, characterName: 'PhysicsTest', samplePose });
+  const headNode = puppet.nodes.children[0].children.find((n) => n.name === 'Head');
+  const physNodes = headNode.children.filter((n) => n.type === 'SimplePhysics');
+  assert.equal(physNodes.length, 1);
+  assert.equal(physNodes[0].model_type, 'Pendulum');
+  assert.equal(physNodes[0].map_mode, 'XY');
+  const targetParam = puppet.param.find((p) => p.uuid === physNodes[0].param);
+  assert.equal(targetParam?.name, 'Physics:: Back Hair Tip');
 });
