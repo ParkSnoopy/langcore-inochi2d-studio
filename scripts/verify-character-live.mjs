@@ -39,12 +39,16 @@ with sync_playwright() as p:
 
     page.goto(url, wait_until="networkidle")
     page.wait_for_timeout(1200)
-    for _ in range(5):
-        dlg = page.locator('[role="dialog"] button')
+    for _ in range(6):
+        dlg = page.locator('[role="dialog"][aria-modal="true"]')
         if dlg.count() == 0:
             break
-        dlg.last.click()
-        page.wait_for_timeout(300)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        btns = page.locator('[role="dialog"][aria-modal="true"] button')
+        if btns.count() > 0:
+            btns.first.click()
+            page.wait_for_timeout(300)
 
     btn = page.locator(f'button:has-text("{display_name}")').first
     if btn.count() == 0:
