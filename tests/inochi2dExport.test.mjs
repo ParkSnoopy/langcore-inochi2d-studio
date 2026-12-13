@@ -212,13 +212,15 @@ test('buildInochi2DPuppet bakes deform and winning opacity bindings via samplePo
   const eyeDeformBinding = eyeBlinkL.bindings.find((b) => b.param_name === 'deform');
   assert.ok(eyeOpBinding && eyeDeformBinding);
   assert.equal(eyeOpBinding.node, 101);
-  assert.deepEqual(eyeOpBinding.values, [[0], [0], [1]]);
-  assert.deepEqual(eyeDeformBinding.values[2][0][0], [0, 0]);
+  assert.deepEqual(eyeOpBinding.values, [[0], [0], [0.4375], [0.5], [1]]);
+  assert.deepEqual(eyeDeformBinding.values[3][0][0], [0, 0]);
+  assert.deepEqual(eyeDeformBinding.values[4][0][0], [0, 0]);
   const parts = collectParts(puppet.nodes);
   const eyeClosedNode = parts.find((p) => p.name === 'eye_L_closed');
   const mouthPoutNode = parts.find((p) => p.name === 'mouth_pout');
   assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[0][0][0][idx]), [0, 0]);
   assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[1][0][0][idx]), [0, 0]);
+  assert.deepEqual(eyeClosedNode.mesh.verts.slice(0, 2).map((v, idx) => v + eyeDeformBinding.values[2][0][0][idx]), [0, 0]);
   assert.equal(eyeClosedNode?.opacity, 1);
   assert.equal(mouthPoutNode?.enabled, false);
   assert.equal(mouthPoutNode?.opacity, 0);
@@ -400,4 +402,98 @@ test('buildInochi2DPuppet uses adaptive subdivided cols/rows/uvs from samplePose
   assert.ok(deform);
   assert.equal(deform.values[0][0].length, 12);
   assert.equal(deform.values[2][0].length, 12);
+});
+
+test('buildInochi2DPuppet factors Head:: Roll and Body:: Roll into hierarchical transform.r.z bindings', async () => {
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const { buildInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
+
+  const manifest = parseRigManifest(
+    {
+      schema: 2,
+      modelName: 'HierarchyRollTest',
+      canvasWidth: 200,
+      canvasHeight: 200,
+      headPivot: [100, 80],
+      eyeLCenter: [115, 65],
+      eyeRCenter: [85, 65],
+      mouthCenter: [100, 95],
+      parts: [
+        {
+          id: 'body_inner',
+          group: 'body',
+          zIndex: 0,
+          pivot: [100, 140],
+          meshCols: 1,
+          meshRows: 1,
+          src: './body.png',
+          bounds: { x: 70, y: 100, w: 60, h: 80 },
+          visible: true,
+          opacity: 1,
+        },
+        {
+          id: 'face_base',
+          group: 'head',
+          zIndex: 1,
+          pivot: [100, 80],
+          meshCols: 1,
+          meshRows: 1,
+          src: './face.png',
+          bounds: { x: 75, y: 50, w: 50, h: 50 },
+          visible: true,
+          opacity: 1,
+        },
+      ],
+    },
+    'roll-pack'
+  );
+
+  const restBody = new Float32Array([70, 100, 130, 100, 70, 180, 130, 180]);
+  const restFace = new Float32Array([75, 50, 125, 50, 75, 100, 125, 100]);
+  const rot = (src, cx, cy, rad) => {
+    const out = new Float32Array(src.length);
+    const c = Math.cos(rad), s = Math.sin(rad);
+    for (let i = 0; i < src.length; i += 2) {
+      const dx = src[i] - cx, dy = src[i + 1] - cy;
+      out[i] = cx + dx * c - dy * s;
+      out[i + 1] = cy + dx * s + dy * c;
+    }
+    return out;
+  };
+
+  const samplePose = (params) => {
+    const hRad = (params.ParamAngleZ * Math.PI) / 180;
+    const bRad = (params.ParamBodyAngleZ * Math.PI) / 180;
+    let face = rot(restFace, 100, 80, hRad);
+    let body = new Float32Array(restBody);
+    if (Math.abs(bRad) > 1e-6) {
+      face = rot(face, 100, 176, bRad);
+      body = rot(body, 100, 176, bRad);
+    }
+    return new Map([
+      ['body_inner', { positions: body, opacity: 1 }],
+      ['face_base', { positions: face, opacity: 1 }],
+    ]);
+  };
+
+  const puppet = buildInochi2DPuppet({ manifest, characterName: 'HierarchyRollTest', samplePose });
+  const bodyNode = puppet.nodes.children.find((n) => n.name === 'Body');
+  const headNode = bodyNode?.children?.find((n) => n.name === 'Head');
+  assert.ok(bodyNode && headNode);
+  assert.equal(bodyNode.uuid, 10);
+  assert.equal(headNode.uuid, 11);
+
+  const headRoll = puppet.param.find((p) => p.name === 'Head:: Roll');
+  assert.ok(headRoll);
+  const headRz = headRoll.bindings.find((b) => b.node === 11 && b.param_name === 'transform.r.z');
+  assert.ok(headRz);
+  assert.ok(Math.abs(headRz.values[4][0] - Math.PI / 6) < 0.001);
+  assert.equal(headRoll.bindings.some((b) => b.node === 101 && b.param_name === 'deform'), false);
+
+  const bodyRoll = puppet.param.find((p) => p.name === 'Body:: Roll');
+  assert.ok(bodyRoll);
+  const bodyRz = bodyRoll.bindings.find((b) => b.node === 10 && b.param_name === 'transform.r.z');
+  assert.ok(bodyRz);
+  assert.ok(Math.abs(bodyRz.values[4][0] - (12 * Math.PI) / 180) < 0.001);
+  assert.equal(bodyRoll.bindings.some((b) => b.param_name === 'deform'), false);
 });

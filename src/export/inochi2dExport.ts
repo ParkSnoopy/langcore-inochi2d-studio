@@ -153,7 +153,7 @@ interface InochiDeformBinding {
 
 interface InochiValueBinding {
   node: number;
-  param_name: 'opacity';
+  param_name: 'opacity' | 'transform.t.x' | 'transform.t.y' | 'transform.r.z';
   values: number[][];
   isSet: boolean[][];
   interpolate_mode: 'Linear';
@@ -310,12 +310,47 @@ function buildPartMesh(
   return { verts, uvs, indices, origin: [0, 0] };
 }
 
+function fitRigid2D(
+  restPos: Float32Array,
+  posePos: Float32Array,
+  pivotX: number,
+  pivotY: number
+): { tx: number; ty: number; rz: number } {
+  const n = restPos.length / 2;
+  if (n < 2) return { tx: 0, ty: 0, rz: 0 };
+  let rmx = 0, rmy = 0, pmx = 0, pmy = 0;
+  for (let v = 0; v < n; v++) {
+    rmx += restPos[v * 2];
+    rmy += restPos[v * 2 + 1];
+    pmx += posePos[v * 2];
+    pmy += posePos[v * 2 + 1];
+  }
+  rmx /= n; rmy /= n; pmx /= n; pmy /= n;
+  let dot = 0, cross = 0;
+  for (let v = 0; v < n; v++) {
+    const rx = restPos[v * 2] - rmx;
+    const ry = restPos[v * 2 + 1] - rmy;
+    const px = posePos[v * 2] - pmx;
+    const py = posePos[v * 2 + 1] - pmy;
+    dot += rx * px + ry * py;
+    cross += rx * py - ry * px;
+  }
+  const rz = dot * dot + cross * cross > 1e-6 ? Math.atan2(cross, dot) : 0;
+  const c = Math.cos(rz);
+  const s = Math.sin(rz);
+  const dpx = rmx - pivotX;
+  const dpy = rmy - pivotY;
+  const tx = pmx - (pivotX + dpx * c - dpy * s);
+  const ty = pmy - (pivotY + dpx * s + dpy * c);
+  return { tx, ty, rz };
+}
+
 function build1DAxisPoints(def: ParamDefinition): number[] {
   if (def.id === 'ParamEyeLOpen' || def.id === 'ParamEyeROpen') {
-    return [0, 0.256, 0.8, 1];
+    return [0, 0.42, 0.82, 0.84, 1];
   }
   if (def.id === 'ParamMouthOpenY') {
-    return [0, 0.22, 0.6, 1];
+    return [0, 0.1, 0.14, 0.45, 0.75, 1];
   }
   if (def.id === 'ParamMouthPucker' || def.id === 'ParamMouthFunnel') {
     return [0, 0.3, 0.8, 1];
@@ -341,8 +376,24 @@ const INOCHI_1D_OVERRIDES: Partial<
     }
   >
 > = {
-  ParamAngleZ: { name: 'Head:: Roll', min: -1, max: 1, defaultValue: 0, sampleMin: -30, sampleMax: 30 },
-  ParamBodyAngleZ: { name: 'Body:: Roll', min: -1, max: 1, defaultValue: 0, sampleMin: -12, sampleMax: 12 },
+  ParamAngleZ: {
+    name: 'Head:: Roll',
+    min: -1,
+    max: 1,
+    defaultValue: 0,
+    sampleMin: -30,
+    sampleMax: 30,
+    axisPoints: [0, 0.25, 0.5, 0.75, 1],
+  },
+  ParamBodyAngleZ: {
+    name: 'Body:: Roll',
+    min: -1,
+    max: 1,
+    defaultValue: 0,
+    sampleMin: -12,
+    sampleMax: 12,
+    axisPoints: [0, 0.25, 0.5, 0.75, 1],
+  },
   ParamEyeLOpen: {
     name: 'Eye:: Left:: Blink',
     min: 0,
@@ -350,7 +401,7 @@ const INOCHI_1D_OVERRIDES: Partial<
     defaultValue: 0,
     sampleMin: 1,
     sampleMax: 0,
-    axisPoints: [0, 0.68, 1],
+    axisPoints: [0, 0.42, 0.82, 0.84, 1],
   },
   ParamEyeROpen: {
     name: 'Eye:: Right:: Blink',
@@ -359,7 +410,7 @@ const INOCHI_1D_OVERRIDES: Partial<
     defaultValue: 0,
     sampleMin: 1,
     sampleMax: 0,
-    axisPoints: [0, 0.68, 1],
+    axisPoints: [0, 0.42, 0.82, 0.84, 1],
   },
   ParamMouthOpenY: {
     name: 'Mouth:: Shape',
@@ -368,7 +419,7 @@ const INOCHI_1D_OVERRIDES: Partial<
     defaultValue: 0,
     sampleMin: 0,
     sampleMax: 1,
-    axisPoints: [0, 0.22, 0.6, 1],
+    axisPoints: [0, 0.1, 0.14, 0.45, 0.75, 1],
   },
   ParamMouthForm: {
     name: 'Mouth:: Width',
@@ -453,6 +504,16 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
   const restSample = samplePose ? samplePose(defaultParams) : null;
   const halfW = manifest.canvasWidth * 0.5;
   const halfH = manifest.canvasHeight * 0.5;
+  const bodyPivotX = halfW;
+  const bodyPivotY = manifest.canvasHeight * 0.88;
+  const headPivotX = manifest.headPivot[0];
+  const headPivotY = manifest.headPivot[1];
+  const neckY = manifest.neckPivot?.[1] ?? headPivotY;
+  const isHeadPart = (part: Live2DPartMeta): boolean =>
+    part.group === 'head' ||
+    part.group === 'face' ||
+    part.group === 'hair' ||
+    (part.group === 'accessory' && part.pivot[1] < neckY);
 
   const partUuids = new Map<string, number>();
   parts.forEach((p, idx) => partUuids.set(p.id, 100 + idx));
@@ -466,6 +527,8 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
     const restOpacity = sampled?.opacity ?? part.opacity;
     restPositionsByPart.set(part.id, restPos);
     restOpacityByPart.set(part.id, restOpacity);
+    const parentX = isHeadPart(part) ? headPivotX : bodyPivotX;
+    const parentY = isHeadPart(part) ? headPivotY : bodyPivotY;
 
     const node: InochiPartNode = {
       uuid,
@@ -474,7 +537,7 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
       enabled: part.visible !== false,
       zsort: -part.zIndex,
       transform: {
-        trans: [round2(part.pivot[0] - halfW), round2(part.pivot[1] - halfH), 0],
+        trans: [round2(part.pivot[0] - parentX), round2(part.pivot[1] - parentY), 0],
         rot: [0, 0, 0],
         scale: [1, 1],
       },
@@ -497,22 +560,28 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
     return node;
   });
 
-  const groupChildren = new Map<Live2DPartMeta['group'], InochiPartNode[]>();
+  const bodyDirectChildren: InochiNode[] = [];
+  const headDirectChildren: InochiNode[] = [];
+  const headSubGroups = new Map<Live2DPartMeta['group'], InochiPartNode[]>();
   for (let i = 0; i < parts.length; i++) {
-    const g = parts[i].group;
-    let list = groupChildren.get(g);
-    if (!list) {
-      list = [];
-      groupChildren.set(g, list);
+    const part = parts[i];
+    if (!isHeadPart(part)) {
+      bodyDirectChildren.push(partNodes[i]);
+    } else if (part.group === 'head') {
+      headDirectChildren.push(partNodes[i]);
+    } else {
+      let list = headSubGroups.get(part.group);
+      if (!list) {
+        list = [];
+        headSubGroups.set(part.group, list);
+      }
+      list.push(partNodes[i]);
     }
-    list.push(partNodes[i]);
   }
-
-  const rootChildren: InochiNode[] = [];
   for (const g of GROUP_NODES) {
-    const children = groupChildren.get(g.id);
+    const children = headSubGroups.get(g.id);
     if (!children || children.length === 0) continue;
-    rootChildren.push({
+    headDirectChildren.push({
       uuid: g.uuid,
       name: g.name,
       type: 'Node',
@@ -521,6 +590,22 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
       transform: { trans: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1] },
       lockToRoot: false,
       children,
+    });
+  }
+  if (headDirectChildren.length > 0) {
+    bodyDirectChildren.push({
+      uuid: 11,
+      name: 'Head',
+      type: 'Node',
+      enabled: true,
+      zsort: 0,
+      transform: {
+        trans: [round2(headPivotX - bodyPivotX), round2(headPivotY - bodyPivotY), 0],
+        rot: [0, 0, 0],
+        scale: [1, 1],
+      },
+      lockToRoot: false,
+      children: headDirectChildren,
     });
   }
 
@@ -532,8 +617,28 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
     zsort: 0,
     transform: { trans: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1] },
     lockToRoot: false,
-    children: rootChildren,
+    children: [
+      {
+        uuid: 10,
+        name: 'Body',
+        type: 'Node',
+        enabled: true,
+        zsort: 0,
+        transform: {
+          trans: [round2(bodyPivotX - halfW), round2(bodyPivotY - halfH), 0],
+          rot: [0, 0, 0],
+          scale: [1, 1],
+        },
+        lockToRoot: false,
+        children: bodyDirectChildren,
+      },
+    ],
   };
+
+  const refHeadPart =
+    parts.find((p) => p.id === 'face_base') ??
+    parts.find((p) => isHeadPart(p) && (restPositionsByPart.get(p.id)?.length ?? 0) >= 8) ??
+    null;
 
   const specs = buildParamSpecs();
   const bestOpacityBinding = new Map<
@@ -575,9 +680,105 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
         grid.push(row);
       }
 
+      const bRzGrid: number[][] = [];
+      const hTxGrid: number[][] = [];
+      const hTyGrid: number[][] = [];
+      const hRzGrid: number[][] = [];
+      let maxBRz = 0, maxHTx = 0, maxHTy = 0, maxHRz = 0;
+      const isBodyRoll = spec.xId === 'ParamBodyAngleZ';
+      const isHeadRoll = spec.xId === 'ParamAngleZ';
+      const isHeadCarry = spec.xId === 'ParamBodyAngleX' || spec.xId === 'ParamBreath';
+      const refRest = refHeadPart ? restPositionsByPart.get(refHeadPart.id) : null;
+
+      for (let ix = 0; ix < xPts.length; ix++) {
+        const bRzRow: number[] = [];
+        const hTxRow: number[] = [];
+        const hTyRow: number[] = [];
+        const hRzRow: number[] = [];
+        for (let iy = 0; iy < yPts.length; iy++) {
+          let bRz = 0, hTx = 0, hTy = 0, hRz = 0;
+          if (refHeadPart && refRest) {
+            const refPose = grid[ix][iy].get(refHeadPart.id)?.positions;
+            if (refPose && refPose.length === refRest.length) {
+              if (isBodyRoll) {
+                const fit = fitRigid2D(refRest, refPose, bodyPivotX, bodyPivotY);
+                bRz = fit.rz;
+                if (Math.abs(bRz) > maxBRz) maxBRz = Math.abs(bRz);
+              } else if (isHeadRoll) {
+                const fit = fitRigid2D(refRest, refPose, headPivotX, headPivotY);
+                hTx = fit.tx;
+                hTy = fit.ty;
+                hRz = fit.rz;
+                if (Math.abs(hTx) > maxHTx) maxHTx = Math.abs(hTx);
+                if (Math.abs(hTy) > maxHTy) maxHTy = Math.abs(hTy);
+                if (Math.abs(hRz) > maxHRz) maxHRz = Math.abs(hRz);
+              } else if (isHeadCarry) {
+                const n = refRest.length / 2;
+                let sdx = 0, sdy = 0;
+                for (let v = 0; v < n; v++) {
+                  sdx += refPose[v * 2] - refRest[v * 2];
+                  sdy += refPose[v * 2 + 1] - refRest[v * 2 + 1];
+                }
+                hTx = sdx / n;
+                hTy = sdy / n;
+                if (Math.abs(hTx) > maxHTx) maxHTx = Math.abs(hTx);
+                if (Math.abs(hTy) > maxHTy) maxHTy = Math.abs(hTy);
+              }
+            }
+          }
+          bRzRow.push(bRz);
+          hTxRow.push(hTx);
+          hTyRow.push(hTy);
+          hRzRow.push(hRz);
+        }
+        bRzGrid.push(bRzRow);
+        hTxGrid.push(hTxRow);
+        hTyGrid.push(hTyRow);
+        hRzGrid.push(hRzRow);
+      }
+
+      const fullSet = xPts.map(() => yPts.map(() => true));
+      if (maxBRz > 1e-4) {
+        bindings.push({
+          node: 10,
+          param_name: 'transform.r.z',
+          values: bRzGrid.map((r) => r.map((v) => round4(v))),
+          isSet: fullSet,
+          interpolate_mode: 'Linear',
+        });
+      }
+      if (maxHRz > 1e-4) {
+        bindings.push({
+          node: 11,
+          param_name: 'transform.r.z',
+          values: hRzGrid.map((r) => r.map((v) => round4(v))),
+          isSet: fullSet,
+          interpolate_mode: 'Linear',
+        });
+      }
+      if (maxHTx > 0.05) {
+        bindings.push({
+          node: 11,
+          param_name: 'transform.t.x',
+          values: hTxGrid.map((r) => r.map((v) => round2(v))),
+          isSet: fullSet,
+          interpolate_mode: 'Linear',
+        });
+      }
+      if (maxHTy > 0.05) {
+        bindings.push({
+          node: 11,
+          param_name: 'transform.t.y',
+          values: hTyGrid.map((r) => r.map((v) => round2(v))),
+          isSet: fullSet,
+          interpolate_mode: 'Linear',
+        });
+      }
+
       for (let i = 0; i < parts.length; i++) {
         const part = parts[i];
         const partUuid = 100 + i;
+        const headMounted = isHeadPart(part);
         const restPos = restPositionsByPart.get(part.id)!;
         const vertCount = restPos.length / 2;
         const deformValues: [number, number][][][] = [];
@@ -598,10 +799,33 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
           for (let iy = 0; iy < yPts.length; iy++) {
             const sample = grid[ix][iy].get(part.id);
             const posePos = sample?.positions ?? restPos;
+            const bRz = maxBRz > 1e-4 ? bRzGrid[ix][iy] : 0;
+            const hTx = maxHTx > 0.05 ? hTxGrid[ix][iy] : 0;
+            const hTy = maxHTy > 0.05 ? hTyGrid[ix][iy] : 0;
+            const hRz = maxHRz > 1e-4 ? hRzGrid[ix][iy] : 0;
+            const cb = Math.cos(-bRz);
+            const sb = Math.sin(-bRz);
+            const ch = Math.cos(-hRz);
+            const sh = Math.sin(-hRz);
             const deltas = new Array<[number, number]>(vertCount);
             for (let v = 0; v < vertCount; v++) {
-              const dx = round2(posePos[v * 2] - restPos[v * 2]);
-              const dy = round2(posePos[v * 2 + 1] - restPos[v * 2 + 1]);
+              const bx = posePos[v * 2] - bodyPivotX;
+              const by = posePos[v * 2 + 1] - bodyPivotY;
+              const pbx = bx * cb - by * sb;
+              const pby = bx * sb + by * cb;
+              let dx: number;
+              let dy: number;
+              if (headMounted) {
+                const lx = pbx - (headPivotX - bodyPivotX) - hTx;
+                const ly = pby - (headPivotY - bodyPivotY) - hTy;
+                const phx = lx * ch - ly * sh;
+                const phy = lx * sh + ly * ch;
+                dx = round2(phx - (restPos[v * 2] - headPivotX));
+                dy = round2(phy - (restPos[v * 2 + 1] - headPivotY));
+              } else {
+                dx = round2(pbx - (restPos[v * 2] - bodyPivotX));
+                dy = round2(pby - (restPos[v * 2 + 1] - bodyPivotY));
+              }
               const m = Math.max(Math.abs(dx), Math.abs(dy));
               if (m > maxDeform) maxDeform = m;
               deltas[v] = [dx, dy];
@@ -632,7 +856,7 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
         }
 
         const swing = maxOp - minOp;
-        if (swing > 0.01) {
+        if (swing > 0.01 && minOp < 0.05 && maxOp > 0.5) {
           const prev = bestOpacityBinding.get(part.id);
           if (!prev || swing > prev.swing) {
             bestOpacityBinding.set(part.id, {
@@ -677,7 +901,7 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
       const restPos = restPositionsByPart.get(part.id)!;
       const vertCount = restPos.length / 2;
       const opVals = winner.binding.values;
-      const hasHidden = opVals.some((row) => row.some((v) => v < 0.05));
+      const hasHidden = opVals.some((row) => row.some((v) => v < 0.48));
       if (hasHidden) {
         let deform = winnerParam.bindings.find(
           (b): b is InochiDeformBinding => b.node === partUuid && b.param_name === 'deform'
@@ -700,7 +924,7 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
         ]);
         for (let ix = 0; ix < opVals.length; ix++) {
           for (let iy = 0; iy < opVals[ix].length; iy++) {
-            if (opVals[ix][iy] < 0.05) {
+            if (opVals[ix][iy] < 0.48) {
               deform.values[ix][iy] = collapseRow.map(([dx, dy]) => [dx, dy]);
             }
           }
