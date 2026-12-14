@@ -1,4 +1,3 @@
-import { CardGuide } from './CardGuide';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -1463,7 +1462,6 @@ export const HoloCardStage: React.FC<HoloCardStageProps> = React.memo(
             <header>
               <h2>{t.holoCardMode}</h2>
               {isMobile && <button type="button" onClick={onShare} aria-label={t.shareLink}><Link2 size={18} /></button>}
-              <CardGuide />
             </header>
             {/* Card Physical Form Switcher: Classic 2.5D Flat Card vs 6-Sided 3D Crystal Slab */}
             <div

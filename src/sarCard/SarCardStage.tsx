@@ -2,7 +2,6 @@
 // effects and whole cards from the card library (SarLibraryPanel: built-in, saved in this browser, or followed
 // GitHub repos). Opened from the top toolbar. Owns its own Live2D renderer, so the main stage is untouched.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CardGuide } from '../components/CardGuide';
 import { createPortal } from 'react-dom';
 import { Library, Maximize2, Minimize2, Pause, Play, RotateCcw, Save, Video, X } from 'lucide-react';
 import { Live2DWebGLRenderer } from '../engine/webglRenderer';
@@ -1145,7 +1144,6 @@ export function SarCardStage({
       <header className="sar-head sar-row" inert={!!video}>
         <h1>{copy.title}</h1>
         <div className="sar-row" style={{ gap: 10 }}>
-          <CardGuide sar />
           <button type="button" className="sar-chip" disabled={busy !== null || saving} aria-pressed={libOpen && !clean} onClick={() => {
             if (clean) { setClean(false); setLibOpen(true); }
             else if (libOpen && panel) cancelPanel();

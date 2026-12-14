@@ -14,7 +14,11 @@ if (!packId || !outSheet) {
   process.exit(2);
 }
 
-const url = flag('--url', 'http://localhost:5173/');
+const baseUrl = flag('--url', 'http://localhost:5173/');
+const url = baseUrl.includes('char=')
+  ? baseUrl
+  : `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}char=${encodeURIComponent(packId)}`;
+
 let displayName = packId;
 const packPath = path.resolve('src', 'characters', packId, 'pack.json');
 if (fs.existsSync(packPath)) {
@@ -38,22 +42,6 @@ with sync_playwright() as p:
     page.on("requestfailed", lambda r: failed.append(r.url))
 
     page.goto(url, wait_until="networkidle")
-    page.wait_for_timeout(1200)
-    for _ in range(6):
-        dlg = page.locator('[role="dialog"][aria-modal="true"]')
-        if dlg.count() == 0:
-            break
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(200)
-        btns = page.locator('[role="dialog"][aria-modal="true"] button')
-        if btns.count() > 0:
-            btns.first.click()
-            page.wait_for_timeout(300)
-
-    btn = page.locator(f'button:has-text("{display_name}")').first
-    if btn.count() == 0:
-        raise RuntimeError(f"Character button not found for {display_name}")
-    btn.click()
     page.wait_for_timeout(2400)
 
     # Neutral crops (center of 1440x900 stage is ~x=720)

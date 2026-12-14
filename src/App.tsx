@@ -109,7 +109,6 @@ import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { REGION_FEEDBACK_COPY, RegionFeedback } from './components/RegionFeedback';
 import { StudioQuickActions } from './components/StudioQuickActions';
 import { SourceNotice, StudioTools, QQGroupDialog, WeChatContactDialog, ShareFallback } from './components/StudioTools';
-import { StudioTour, TourInvite, TOUR_DONE_KEY } from './components/StudioTour';
 import { filterParamDefinitionsForCapabilities } from './components/studioPanelModel';
 import { useStudioExtras } from './components/studioI18nExtras';
 import { useI18n } from './i18n/translations';
@@ -507,7 +506,6 @@ export function App() {
     setCastPanelOpen(false);
     setAccessoryPanelOpen(false);
   }, []);
-  const [tourOpen, setTourOpen] = useState(false);
   const backgroundLoadRef = useRef(0);
 
   // Session state machine: targetCharacterId is the requested pack; shownCharacterId tracks loaded rig
@@ -4096,24 +4094,6 @@ export function App() {
   const handleCloseCommandPalette = useCallback(() => setCommandPaletteOpen(false), []);
   const handleOpenShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const handleCloseShortcuts = useCallback(() => setShortcutsOpen(false), []);
-  const handleReplayTour = useCallback(() => {
-    setMobileSheet(null);
-    setCastPanelOpen(false);
-    setAccessoryPanelOpen(false);
-    setRegionFeedbackOpen(false);
-    setHoloCardOpen(false);
-    setChromeHidden(false);
-    setTourOpen(true);
-  }, []);
-  const handleCloseTour = useCallback((markDone: boolean) => {
-    setTourOpen(false);
-    if (!markDone) return;
-    try {
-      window.localStorage.setItem(TOUR_DONE_KEY, '1');
-    } catch {
-      // ignore
-    }
-  }, []);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -5411,7 +5391,6 @@ export function App() {
           onShare={handleCopyShareUrl} onSnapshot={handleSnapshot}
           onExport={handleExportLook} onImport={handleImportLook}
           onTheme={handleToggleTheme} onHide={handleToggleChrome}
-          onTour={handleReplayTour}
           onClose={() => setToolsOpen(false)}
         />
       )}
@@ -5483,7 +5462,6 @@ export function App() {
           canUndo={historyMeta.canUndo}
           canRedo={historyMeta.canRedo}
           onOpenShortcuts={handleOpenShortcuts}
-          onReplayTour={handleReplayTour}
           onToggleChrome={handleToggleChrome}
         />
       )}
@@ -5518,14 +5496,6 @@ export function App() {
           onConfirm={handleConfirmPrivacyOff}
         />
       )}
-      {!isObsMode && tourOpen && (
-        <StudioTour open={tourOpen} isMobile={isMobile} onClose={handleCloseTour} />
-      )}
-
-      {!isObsMode && !isInitialLoading && !loadError && !chromeHidden &&
-        !regionFeedbackOpen && !holoCardOpen && !sarCardOpen && !tourOpen && !window.location.search && (
-          <TourInvite onStart={handleReplayTour} />
-        )}
 
       {/* Adaptive Toast Notification with optional Undo button */}
       {toast && (

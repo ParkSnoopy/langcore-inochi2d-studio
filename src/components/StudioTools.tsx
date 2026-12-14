@@ -2,7 +2,7 @@ import { copyTextToClipboard, selectCopyField } from '../utils/clipboard';
 import { useRef, useState, type ReactNode } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import {
-  Camera, Check, ChevronDown, CircleHelp, Copy, Download, ExternalLink, EyeOff, Grid3X3, Layers, Link2,
+  Camera, Check, ChevronDown, Copy, Download, ExternalLink, EyeOff, Grid3X3, Layers, Link2,
   Moon, Music2, Ribbon, Sun, Upload, Users, X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/translations';
@@ -48,7 +48,6 @@ interface Props {
   onImport: () => void;
   onTheme: () => void;
   onHide: () => void;
-  onTour: () => void;
   onClose: () => void;
 }
 
@@ -231,7 +230,6 @@ export function StudioTools(p: Props) {
           <Grid3X3 />{t.wireframe}
         </button>
         <button type="button" onClick={() => run(p.onHide)}><EyeOff />{t.hideChrome}</button>
-        <button type="button" onClick={() => run(p.onTour)}><CircleHelp />{t.tourReplay}</button>
       </div>
       <h3>{t.communityLinks} {p.online && <span className="font-normal"> · {p.online}</span>}</h3>
       <div className="tool-links">
