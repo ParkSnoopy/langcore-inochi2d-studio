@@ -42,6 +42,11 @@ export interface StudioExtrasDict {
   toastPropDisabled: string;
   toastPropsAllOn: string;
   toastPropsAllOff: string;
+  outfitAccessoriesTitle: string;
+  outfitAccessoriesOff: string;
+  outfitAccessoriesOn: string;
+  toastOutfitAccessoriesOff: string;
+  toastOutfitAccessoriesOn: string;
 }
 
 const EXTRAS: Record<Locale, StudioExtrasDict> = {
@@ -71,13 +76,16 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     shortcutsSubtitle: '键盘优先操作 · 非输入框焦点时单键直接触发',
     shortcutPressHint: '按 ? 随时打开或关闭此帮助',
     shortcutItems: [
-      { keys: ['⌘', 'K'], label: '打开意图命令面板（支持中英文自然语言）' },
-      { keys: ['1', '–', '6'], label: '快速切换前 6 个预设表情' },
+      { keys: ['⌘', 'K'], label: '命令菜单 · 搜索工具、表情和参数' },
+      { keys: ['1', '–', '8'], label: '快速切换8 个预设表情' },
       { keys: ['M'], label: '一键热切换角色' },
       { keys: ['W'], label: '开关网格线框透视' },
       { keys: ['R'], label: '重置全部姿态与表情参数' },
+      { keys: ['0'], label: '居中舞台' },
+      { keys: ['空格'], label: '切换演示与跟随' },
       { keys: ['I'], label: '收起 / 展开右侧检查器' },
       { keys: ['H'], label: '打开 / 关闭全部控件' },
+      { keys: ['A'], label: '一键拆下 / 戴回衣服配饰' },
       { keys: ['D'], label: '切换明暗主题' },
       { keys: ['⌘', 'Z'], label: '撤销上一步操作' },
       { keys: ['⌘', '⇧', 'Z'], label: '重做操作' },
@@ -104,6 +112,11 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '已收起道具',
     toastPropsAllOn: '全部梗道具已拉满！',
     toastPropsAllOff: '已收起全部道具',
+    outfitAccessoriesTitle: '衣服配饰',
+    outfitAccessoriesOff: '一键拆下',
+    outfitAccessoriesOn: '一键戴回',
+    toastOutfitAccessoriesOff: '已拆下衣服上的配饰',
+    toastOutfitAccessoriesOn: '已戴回衣服上的配饰',
   },
   'zh-TW': {
     advancedTuning: '進階微調',
@@ -131,13 +144,16 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     shortcutsSubtitle: '鍵盤優先操作 · 非輸入框焦點時單鍵直接觸發',
     shortcutPressHint: '按 ? 隨時開啟或關閉此說明',
     shortcutItems: [
-      { keys: ['⌘', 'K'], label: '開啟意圖命令面板（支援中英文自然語言）' },
-      { keys: ['1', '–', '6'], label: '快速切換前 6 個預設表情' },
+      { keys: ['⌘', 'K'], label: '命令選單 · 搜尋工具、表情和參數' },
+      { keys: ['1', '–', '8'], label: '快速切換8 個預設表情' },
       { keys: ['M'], label: '一鍵熱切換角色' },
       { keys: ['W'], label: '開關網格線框透視' },
       { keys: ['R'], label: '重設全部姿態與表情參數' },
+      { keys: ['0'], label: '置中舞台' },
+      { keys: ['空白鍵'], label: '切換示範與跟隨' },
       { keys: ['I'], label: '收起 / 展開右側檢查器' },
       { keys: ['H'], label: '打開 / 關閉全部控件' },
+      { keys: ['A'], label: '一鍵拆下 / 戴回衣服配飾' },
       { keys: ['D'], label: '切換明暗主題' },
       { keys: ['⌘', 'Z'], label: '復原上一步操作' },
       { keys: ['⌘', '⇧', 'Z'], label: '重做操作' },
@@ -164,6 +180,11 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '已收起道具',
     toastPropsAllOn: '全部梗道具已拉滿！',
     toastPropsAllOff: '已收起全部道具',
+    outfitAccessoriesTitle: '衣服配飾',
+    outfitAccessoriesOff: '一鍵拆下',
+    outfitAccessoriesOn: '一鍵戴回',
+    toastOutfitAccessoriesOff: '已拆下衣服上的配飾',
+    toastOutfitAccessoriesOn: '已戴回衣服上的配飾',
   },
   en: {
     advancedTuning: 'Advanced Tuning',
@@ -191,13 +212,16 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     shortcutsSubtitle: 'Keyboard-first workflow · Single keys work outside text inputs',
     shortcutPressHint: 'Press ? anytime to toggle this guide',
     shortcutItems: [
-      { keys: ['⌘', 'K'], label: 'Open Intent Command Palette' },
-      { keys: ['1', '–', '6'], label: 'Switch expressions (1–6)' },
+      { keys: ['⌘', 'K'], label: 'Find tools, expressions and parameters' },
+      { keys: ['1', '–', '8'], label: 'Switch expressions (1–8)' },
       { keys: ['M'], label: 'Hot-swap character' },
       { keys: ['W'], label: 'Toggle wireframe mesh' },
       { keys: ['R'], label: 'Reset pose & expression params' },
+      { keys: ['0'], label: 'Recenter stage' },
+      { keys: ['Space'], label: 'Switch between demo and follow' },
       { keys: ['I'], label: 'Toggle right Inspector panel' },
       { keys: ['H'], label: 'Show / hide all studio controls' },
+      { keys: ['A'], label: 'Take off / put back outfit accessories' },
       { keys: ['D'], label: 'Toggle dark / light theme' },
       { keys: ['⌘', 'Z'], label: 'Undo last action' },
       { keys: ['⌘', '⇧', 'Z'], label: 'Redo action' },
@@ -224,6 +248,11 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: 'Removed prop',
     toastPropsAllOn: 'All props equipped!',
     toastPropsAllOff: 'Cleared all props',
+    outfitAccessoriesTitle: 'Outfit Accessories',
+    outfitAccessoriesOff: 'Take Off',
+    outfitAccessoriesOn: 'Put Back',
+    toastOutfitAccessoriesOff: 'Outfit accessories taken off',
+    toastOutfitAccessoriesOn: 'Outfit accessories put back',
   },
   ja: {
     advancedTuning: '詳細調整',
@@ -252,12 +281,15 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     shortcutPressHint: '? キーでいつでも開閉できます',
     shortcutItems: [
       { keys: ['⌘', 'K'], label: 'コマンドパレットを開く' },
-      { keys: ['1', '–', '6'], label: '表情プリセット 1–6 を切替' },
+      { keys: ['1', '–', '8'], label: '表情プリセット 1–8 を切替' },
       { keys: ['M'], label: 'キャラクターをホットスワップ' },
       { keys: ['W'], label: 'ワイヤーフレーム表示を切替' },
       { keys: ['R'], label: '姿勢と表情パラメータをリセット' },
+      { keys: ['0'], label: 'ステージを中央に戻す' },
+      { keys: ['スペース'], label: 'デモと追従の切り替え' },
       { keys: ['I'], label: '右インスペクタパネルを開閉' },
       { keys: ['H'], label: 'コントロールをすべて表示 / 隠す' },
+      { keys: ['A'], label: '衣装アクセサリーを外す / 付け直す' },
       { keys: ['D'], label: 'ライト / ダークテーマ切替' },
       { keys: ['⌘', 'Z'], label: '元に戻す' },
       { keys: ['⌘', '⇧', 'Z'], label: 'やり直す' },
@@ -284,6 +316,11 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '小物を外しました',
     toastPropsAllOn: '小物を全装備しました！',
     toastPropsAllOff: '小物をすべて外しました',
+    outfitAccessoriesTitle: '衣装アクセサリー',
+    outfitAccessoriesOff: 'まとめて外す',
+    outfitAccessoriesOn: '付け直す',
+    toastOutfitAccessoriesOff: '衣装アクセサリーを外しました',
+    toastOutfitAccessoriesOn: '衣装アクセサリーを付け直しました',
   },
   ko: {
     advancedTuning: '고급 미세 조정',
@@ -311,13 +348,16 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     shortcutsSubtitle: '입력창 외부에서 단일 키 단축키가 즉시 동작합니다',
     shortcutPressHint: '? 키로 언제든 열거나 닫을 수 있습니다',
     shortcutItems: [
-      { keys: ['⌘', 'K'], label: '의도 기반 명령 팔레트 열기' },
-      { keys: ['1', '–', '6'], label: '표정 프리셋 1–6 전환' },
+      { keys: ['⌘', 'K'], label: '명령 메뉴 열기' },
+      { keys: ['1', '–', '8'], label: '표정 프리셋 1–8 전환' },
       { keys: ['M'], label: '캐릭터 즉시 전환' },
       { keys: ['W'], label: '메시 와이어프레임 토글' },
       { keys: ['R'], label: '포즈 및 표정 파라미터 초기화' },
+      { keys: ['0'], label: '무대 가운데 맞춤' },
+      { keys: ['스페이스'], label: '시연 및 따라가기 전환' },
       { keys: ['I'], label: '오른쪽 인스펙터 패널 토글' },
       { keys: ['H'], label: '컨트롤 모두 표시 / 숨기기' },
+      { keys: ['A'], label: '의상 액세서리 떼기 / 다시 착용' },
       { keys: ['D'], label: '라이트 / 다크 테마 전환' },
       { keys: ['⌘', 'Z'], label: '실행 취소' },
       { keys: ['⌘', '⇧', 'Z'], label: '다시 실행' },
@@ -344,6 +384,11 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '소품 해제',
     toastPropsAllOn: '모든 소품을 장착했습니다!',
     toastPropsAllOff: '모든 소품을 해제했습니다',
+    outfitAccessoriesTitle: '의상 액세서리',
+    outfitAccessoriesOff: '한 번에 떼기',
+    outfitAccessoriesOn: '다시 착용',
+    toastOutfitAccessoriesOff: '의상 액세서리를 뗐습니다',
+    toastOutfitAccessoriesOn: '의상 액세서리를 다시 착용했습니다',
   },
 };
 

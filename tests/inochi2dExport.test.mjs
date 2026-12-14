@@ -542,3 +542,58 @@ test('buildInochi2DPuppet emits SimplePhysics nodes for active physics params', 
   const targetParam = puppet.param.find((p) => p.uuid === physNodes[0].param);
   assert.equal(targetParam?.name, 'Physics:: Back Hair Tip');
 });
+
+test('buildInochi2DPuppet keeps mouth_tongue_out unmasked and uses tongue axis points', async () => {
+  const { buildInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const manifest = parseRigManifest(
+    {
+      schema: 2,
+      modelName: 'TongueTest',
+      canvasWidth: 200,
+      canvasHeight: 200,
+      headPivot: [100, 100],
+      eyeLCenter: [115, 85],
+      eyeRCenter: [85, 85],
+      mouthCenter: [100, 120],
+      parts: [
+        {
+          id: 'mouth_cavity',
+          name: 'Cavity',
+          group: 'face',
+          zIndex: 0,
+          pivot: [100, 120],
+          meshCols: 1,
+          meshRows: 1,
+          src: './cavity.png',
+          bounds: { x: 90, y: 115, w: 20, h: 10 },
+          visible: true,
+          opacity: 1,
+        },
+        {
+          id: 'mouth_tongue_out',
+          name: 'Tongue Out',
+          group: 'face',
+          zIndex: 1,
+          pivot: [100, 122],
+          meshCols: 1,
+          meshRows: 1,
+          src: './tongue_out.png',
+          bounds: { x: 92, y: 118, w: 16, h: 12 },
+          visible: true,
+          opacity: 1,
+          clipBy: 'mouth_cavity',
+        },
+      ],
+    },
+    'tongue-pack'
+  );
+  const puppet = buildInochi2DPuppet({ manifest, characterName: 'TongueTest' });
+  const faceGroup = puppet.nodes.children[0].children
+    .find((n) => n.name === 'Head')
+    .children.find((n) => n.name === 'Face');
+  const tongueNode = faceGroup.children.find((n) => n.name === 'mouth_tongue_out');
+  assert.equal(tongueNode.masks, undefined);
+  const tongueParam = puppet.param.find((p) => p.name === 'Mouth:: Tongue Out');
+  assert.deepEqual(tongueParam?.axis_points[0], [0, 0.08, 0.28, 0.65, 1]);
+});

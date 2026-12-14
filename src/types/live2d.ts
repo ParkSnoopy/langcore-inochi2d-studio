@@ -10,6 +10,8 @@ export type ParamId =
   | 'ParamEyeRSmile'
   | 'ParamEyeBallX'
   | 'ParamEyeBallY'
+  | 'ParamEyeBallDiffX'
+  | 'ParamEyeBallDiffY'
   | 'ParamEyeStarry'
   | 'ParamBrowLY'
   | 'ParamBrowRY'
@@ -22,11 +24,20 @@ export type ParamId =
   | 'ParamMouthFunnel'
   | 'ParamMouthPucker'
   | 'ParamMouthX'
+  | 'ParamMouthTongueOut'
+  | 'ParamMouthPress'
+  | 'ParamMouthShrug'
+  | 'ParamMouthUpperUp'
+  | 'ParamMouthLowerDown'
+  | 'ParamNoseSneer'
   | 'ParamCheekPuff'
   | 'ParamCheek'
   | 'ParamBodyAngleX'
   | 'ParamBodyAngleY'
   | 'ParamBodyAngleZ'
+  | 'ParamBodyPosX'
+  | 'ParamBodyPosY'
+  | 'ParamBodyPosZ'
   | 'ParamArmL'
   | 'ParamArmR'
   | 'ParamBreath'
@@ -78,7 +89,21 @@ export type {
   CharacterRenderConfig,
   ParsedRigManifest as RigManifest,
   RigCapabilities,
+  RigHead9AxisConfig,
 } from '../characters/types';
+
+export type {
+  AngleOpacityAxisRule,
+  Head9AxisGridPose,
+  Head9AxisGridSet,
+  Head9AxisGroupDeform,
+  Head9AxisGroupId,
+  Head9AxisPoseKey,
+  PartAngleOpacity,
+  PartZShiftByAngleX,
+} from '../engine/head9Axis';
+
+import type { PartAngleOpacity, PartZShiftByAngleX } from '../engine/head9Axis';
 
 export interface Live2DPartMeta {
   id: string;
@@ -94,6 +119,17 @@ export interface Live2DPartMeta {
   visible: boolean;
   opacity: number;
   clipBy?: string;
+  /** Keeps this part's `at` point (canvas px) locked onto the live position of the same point on `part`. */
+  grip?: PartGrip;
+  /** Optional smooth opacity ramp driven by ParamAngleX / ParamAngleY (active when 9-axis head is active). */
+  angleOpacity?: PartAngleOpacity;
+  /** Optional yaw-driven zIndex offset so far-side ears/hair tuck behind the face on large turns. */
+  zShiftByAngleX?: PartZShiftByAngleX;
+}
+
+export interface PartGrip {
+  part: string;
+  at: [number, number];
 }
 
 export interface ExpressionPreset {
@@ -172,6 +208,66 @@ export interface FaceTrackingConfig {
   audioLipSync: boolean;
 }
 
+export const DEFAULT_FACE_TRACKING_CONFIG: Readonly<FaceTrackingConfig> = Object.freeze({
+  mode: 'cursor',
+  mirror: true,
+  privacyMode: true,
+  smoothing: 0.35,
+  headSensitivity: 1.15,
+  eyeSensitivity: 1.15,
+  mouthSensitivity: 1.15,
+  showLandmarks: true,
+  audioLipSync: false,
+});
+
+const VALID_TRACKING_MODES: ReadonlySet<string> = new Set<TrackingMode>([
+  'cursor',
+  'demo',
+  'webcam',
+  'manual',
+  'gyro',
+]);
+
+function isTrackingMode(value: unknown): value is TrackingMode {
+  return typeof value === 'string' && VALID_TRACKING_MODES.has(value);
+}
+
+/**
+ * Merges a partial tracking config update while ignoring `undefined`, `null`,
+ * or wrong-typed fields (keeping `privacyMode` safely defaulted across bridge syncs).
+ */
+export function mergeTrackingConfig(
+  base: FaceTrackingConfig,
+  patch?: Partial<FaceTrackingConfig> | null
+): FaceTrackingConfig {
+  if (!patch || typeof patch !== 'object') return { ...base };
+  const next: FaceTrackingConfig = { ...base };
+  if (isTrackingMode(patch.mode)) next.mode = patch.mode;
+  if (typeof patch.mirror === 'boolean') next.mirror = patch.mirror;
+  if (typeof patch.privacyMode === 'boolean') next.privacyMode = patch.privacyMode;
+  if (typeof patch.smoothing === 'number' && Number.isFinite(patch.smoothing)) {
+    next.smoothing = patch.smoothing;
+  }
+  if (typeof patch.headSensitivity === 'number' && Number.isFinite(patch.headSensitivity)) {
+    next.headSensitivity = patch.headSensitivity;
+  }
+  if (typeof patch.eyeSensitivity === 'number' && Number.isFinite(patch.eyeSensitivity)) {
+    next.eyeSensitivity = patch.eyeSensitivity;
+  }
+  if (typeof patch.mouthSensitivity === 'number' && Number.isFinite(patch.mouthSensitivity)) {
+    next.mouthSensitivity = patch.mouthSensitivity;
+  }
+  if (typeof patch.showLandmarks === 'boolean') next.showLandmarks = patch.showLandmarks;
+  if (typeof patch.audioLipSync === 'boolean') next.audioLipSync = patch.audioLipSync;
+  return next;
+}
+
+export function createDefaultTrackingConfig(
+  overrides?: Partial<FaceTrackingConfig> | null
+): FaceTrackingConfig {
+  return mergeTrackingConfig(DEFAULT_FACE_TRACKING_CONFIG, overrides);
+}
+
 export interface TrackingTelemetry {
   active: boolean;
   fps: number;
@@ -219,8 +315,12 @@ export interface RenderOptions {
   showMeshWireframe: boolean;
   showPivots: boolean;
   showBounds: boolean;
-  backgroundStyle: 'studio' | 'transparent' | 'dark' | 'chroma' | 'image';
+  /** Enables opt-in 9-axis head deformation when supported by the loaded rig (defaults to true; falls back to 3-axis on legacy rigs). */
+  head9AxisEnabled?: boolean;
+  backgroundStyle: 'studio' | 'transparent' | 'dark' | 'chroma' | 'image' | 'md3';
   backgroundImageUrl?: string | null;
+  /** Which MD3 baseline backdrop the 'md3' style shows (an id from src/stage/md3Backdrops.ts). */
+  backgroundColorId?: string | null;
   zoom: number;
   panX: number;
   panY: number;
@@ -239,6 +339,8 @@ export const PARAM_DEFINITIONS: ParamDefinition[] = [
   { id: 'ParamEyeRSmile', label: 'Right Eye Smile', labelZh: '右眼微笑', group: 'eyes', min: 0, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamEyeBallX', label: 'Gaze X', labelZh: '视线水平', group: 'eyes', min: -1, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamEyeBallY', label: 'Gaze Y', labelZh: '视线垂直', group: 'eyes', min: -1, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamEyeBallDiffX', label: 'Gaze Vergence X', labelZh: '视线聚散 (X)', group: 'eyes', min: -1, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamEyeBallDiffY', label: 'Gaze Offset Y', labelZh: '视线高低差 (Y)', group: 'eyes', min: -1, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamEyeStarry', label: 'Starry Eyes', labelZh: '星星眼', group: 'eyes', min: 0, max: 1, defaultValue: 0, step: 0.01 },
 
   // Brows
@@ -255,6 +357,12 @@ export const PARAM_DEFINITIONS: ParamDefinition[] = [
   { id: 'ParamMouthFunnel', label: 'Mouth Funnel', labelZh: '圆唇 (O)', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamMouthPucker', label: 'Mouth Pucker', labelZh: '嘟嘴 (U)', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamMouthX', label: 'Mouth X', labelZh: '嘴角偏移', group: 'mouth', min: -1, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamMouthTongueOut', label: 'Tongue Out', labelZh: '吐舌幅度', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamMouthPress', label: 'Mouth Press', labelZh: '抿唇压紧', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamMouthShrug', label: 'Mouth Shrug', labelZh: '耸唇撇嘴', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamMouthUpperUp', label: 'Upper Lip Up', labelZh: '上唇掀开', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamMouthLowerDown', label: 'Lower Lip Down', labelZh: '下唇下拉', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
+  { id: 'ParamNoseSneer', label: 'Nose Sneer', labelZh: '皱鼻', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamCheekPuff', label: 'Cheek Puff', labelZh: '鼓腮', group: 'mouth', min: 0, max: 1, defaultValue: 0, step: 0.01 },
   { id: 'ParamCheek', label: 'Cheek Blush', labelZh: '脸颊红晕', group: 'mouth', min: 0, max: 1, defaultValue: 0.22, step: 0.01 },
 
@@ -262,6 +370,9 @@ export const PARAM_DEFINITIONS: ParamDefinition[] = [
   { id: 'ParamBodyAngleX', label: 'Body X', labelZh: '身体左右转', group: 'body', min: -15, max: 15, defaultValue: 0, step: 0.5, unit: '°' },
   { id: 'ParamBodyAngleY', label: 'Body Y', labelZh: '身体前后仰', group: 'body', min: -10, max: 10, defaultValue: 0, step: 0.5, unit: '°' },
   { id: 'ParamBodyAngleZ', label: 'Body Z', labelZh: '身体倾斜', group: 'body', min: -12, max: 12, defaultValue: 0, step: 0.5, unit: '°' },
+  { id: 'ParamBodyPosX', label: 'Body Pos X', labelZh: '身体左右移', group: 'body', min: -1, max: 1, defaultValue: 0, step: 0.02 },
+  { id: 'ParamBodyPosY', label: 'Body Pos Y', labelZh: '身体上下移', group: 'body', min: -1, max: 1, defaultValue: 0, step: 0.02 },
+  { id: 'ParamBodyPosZ', label: 'Body Lean Z', labelZh: '身体前后探', group: 'body', min: -1, max: 1, defaultValue: 0, step: 0.02 },
   { id: 'ParamArmL', label: 'Left Arm', labelZh: '左臂摆动', group: 'body', min: -1, max: 1, defaultValue: 0, step: 0.02 },
   { id: 'ParamArmR', label: 'Right Arm', labelZh: '右臂摆动', group: 'body', min: -1, max: 1, defaultValue: 0, step: 0.02 },
   { id: 'ParamBreath', label: 'Breath', labelZh: '呼吸', group: 'body', min: 0, max: 1, defaultValue: 0.5, step: 0.01 },
@@ -294,12 +405,12 @@ export function createDefaultParams(): ParamValues {
 }
 
 export const VOWEL_PRESETS: VowelPreset[] = [
-  { id: 'REST', label: '闭', kana: '–', params: { ParamMouthOpenY: 0, ParamMouthForm: 0.25, ParamMouthFunnel: 0, ParamMouthPucker: 0, ParamMouthX: 0 } },
-  { id: 'A', label: 'A', kana: 'あ', params: { ParamMouthOpenY: 0.95, ParamMouthForm: 0.45, ParamMouthFunnel: 0.15, ParamMouthPucker: 0, ParamMouthX: 0 } },
-  { id: 'I', label: 'I', kana: 'い', params: { ParamMouthOpenY: 0.34, ParamMouthForm: 1.0, ParamMouthFunnel: 0, ParamMouthPucker: 0, ParamMouthX: 0 } },
-  { id: 'U', label: 'U', kana: 'う', params: { ParamMouthOpenY: 0.42, ParamMouthForm: -0.45, ParamMouthFunnel: 0.55, ParamMouthPucker: 0.92, ParamMouthX: 0 } },
-  { id: 'E', label: 'E', kana: 'え', params: { ParamMouthOpenY: 0.62, ParamMouthForm: 0.65, ParamMouthFunnel: 0.05, ParamMouthPucker: 0, ParamMouthX: 0 } },
-  { id: 'O', label: 'O', kana: 'お', params: { ParamMouthOpenY: 0.82, ParamMouthForm: -0.35, ParamMouthFunnel: 0.95, ParamMouthPucker: 0.48, ParamMouthX: 0 } },
+  { id: 'REST', label: '闭', kana: '–', params: { ParamMouthOpenY: 0, ParamMouthForm: 0.25, ParamMouthFunnel: 0, ParamMouthPucker: 0, ParamMouthX: 0, ParamMouthTongueOut: 0, ParamMouthPress: 0, ParamMouthShrug: 0, ParamMouthUpperUp: 0, ParamMouthLowerDown: 0 } },
+  { id: 'A', label: 'A', kana: 'あ', params: { ParamMouthOpenY: 0.95, ParamMouthForm: 0.45, ParamMouthFunnel: 0.15, ParamMouthPucker: 0, ParamMouthX: 0, ParamMouthTongueOut: 0, ParamMouthPress: 0, ParamMouthShrug: 0, ParamMouthUpperUp: 0, ParamMouthLowerDown: 0 } },
+  { id: 'I', label: 'I', kana: 'い', params: { ParamMouthOpenY: 0.34, ParamMouthForm: 1.0, ParamMouthFunnel: 0, ParamMouthPucker: 0, ParamMouthX: 0, ParamMouthTongueOut: 0, ParamMouthPress: 0, ParamMouthShrug: 0, ParamMouthUpperUp: 0, ParamMouthLowerDown: 0 } },
+  { id: 'U', label: 'U', kana: 'う', params: { ParamMouthOpenY: 0.42, ParamMouthForm: -0.45, ParamMouthFunnel: 0.55, ParamMouthPucker: 0.92, ParamMouthX: 0, ParamMouthTongueOut: 0, ParamMouthPress: 0, ParamMouthShrug: 0, ParamMouthUpperUp: 0, ParamMouthLowerDown: 0 } },
+  { id: 'E', label: 'E', kana: 'え', params: { ParamMouthOpenY: 0.62, ParamMouthForm: 0.65, ParamMouthFunnel: 0.05, ParamMouthPucker: 0, ParamMouthX: 0, ParamMouthTongueOut: 0, ParamMouthPress: 0, ParamMouthShrug: 0, ParamMouthUpperUp: 0, ParamMouthLowerDown: 0 } },
+  { id: 'O', label: 'O', kana: 'お', params: { ParamMouthOpenY: 0.82, ParamMouthForm: -0.35, ParamMouthFunnel: 0.95, ParamMouthPucker: 0.48, ParamMouthX: 0, ParamMouthTongueOut: 0, ParamMouthPress: 0, ParamMouthShrug: 0, ParamMouthUpperUp: 0, ParamMouthLowerDown: 0 } },
 ];
 
 export const EXPRESSION_PRESETS: ExpressionPreset[] = [
@@ -326,6 +437,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0,
       ParamMouthPucker: 0,
       ParamMouthX: 0,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0,
       ParamCheek: 0.22,
       ParamCatEarGlow: 0.9,
@@ -354,6 +471,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0.1,
       ParamMouthPucker: 0,
       ParamMouthX: 0,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0,
       ParamCheek: 0.85,
       ParamCatEarGlow: 1.38,
@@ -382,6 +505,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0,
       ParamMouthPucker: 0.18,
       ParamMouthX: 0,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0,
       ParamCheek: 0.1,
       ParamCatEarGlow: 1.05,
@@ -410,6 +539,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0,
       ParamMouthPucker: 0,
       ParamMouthX: 0.45,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0,
       ParamCheek: 0.72,
       ParamCatEarGlow: 1.28,
@@ -438,6 +573,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0.55,
       ParamMouthPucker: 0.35,
       ParamMouthX: 0,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0,
       ParamCheek: 0.52,
       ParamCatEarGlow: 0.32,
@@ -466,6 +607,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0.4,
       ParamMouthPucker: 0.95,
       ParamMouthX: -0.25,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0.92,
       ParamCheek: 1.0,
       ParamCatEarGlow: 0.72,
@@ -494,6 +641,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0.92,
       ParamMouthPucker: 0.45,
       ParamMouthX: 0,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0,
       ParamCheek: 0.58,
       ParamCatEarGlow: 1.5,
@@ -522,6 +675,12 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamMouthFunnel: 0,
       ParamMouthPucker: 0,
       ParamMouthX: 0.72,
+      ParamMouthTongueOut: 0,
+      ParamMouthPress: 0,
+      ParamMouthShrug: 0,
+      ParamMouthUpperUp: 0,
+      ParamMouthLowerDown: 0,
+      ParamNoseSneer: 0,
       ParamCheekPuff: 0,
       ParamCheek: 0.32,
       ParamCatEarGlow: 1.2,

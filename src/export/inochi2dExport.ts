@@ -366,6 +366,9 @@ function build1DAxisPoints(def: ParamDefinition): number[] {
   if (def.id === 'ParamMouthOpenY') {
     return [0, 0.06, 0.14, 0.25, 0.5, 0.75, 1];
   }
+  if (def.id === 'ParamMouthTongueOut') {
+    return [0, 0.08, 0.28, 0.65, 1];
+  }
   if (def.id === 'ParamMouthPucker' || def.id === 'ParamMouthFunnel') {
     return [0, 0.3, 0.8, 1];
   }
@@ -571,7 +574,7 @@ export function buildInochi2DPuppet(input: Inochi2DPuppetInput): InochiPuppet {
       opacity: round4(restOpacity),
     };
 
-    if (part.clipBy) {
+    if (part.clipBy && !part.id.startsWith('mouth_tongue_out')) {
       const maskUuid = partUuids.get(part.clipBy);
       if (maskUuid !== undefined) {
         node.masks = [{ source: maskUuid, mode: 'Mask' }];
