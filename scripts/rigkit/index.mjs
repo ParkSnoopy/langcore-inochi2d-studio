@@ -1161,8 +1161,6 @@ export function splitAiEyeLayers({
   closed = null,
   brow = null,
   splitX,
-  levelTilt = false,
-  alignToSclera = false,
 }) {
   const W = sclera.width;
   const H = sclera.height;
@@ -1196,114 +1194,6 @@ export function splitAiEyeLayers({
     return bestX;
   };
 
-  const measurePair = (png, midX) => {
-    if (!png) return null;
-    const sideStats = (x0, x1) => {
-      let sx = 0, sy = 0, sw = 0, minY = H, maxY = -1;
-      for (let y = 0; y < H; y++) {
-        for (let x = x0; x < x1; x++) {
-          if (x > W * 0.90 && y > H * 0.90) continue;
-          const a = png.data[(y * W + x) * 4 + 3];
-          if (a < 20) continue;
-          sx += x * a; sy += y * a; sw += a;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-      if (sw <= 0) return null;
-      return { cx: sx / sw, cy: sy / sw, minY, maxY };
-    };
-    const r = sideStats(0, midX);
-    const l = sideStats(midX, W);
-    if (!r || !l) return null;
-    return {
-      r, l,
-      midX: (r.cx + l.cx) * 0.5,
-      midY: (r.cy + l.cy) * 0.5,
-      dist: l.cx - r.cx,
-      theta: Math.atan2(l.cy - r.cy, l.cx - r.cx),
-    };
-  };
-
-  const warpBilinear = (src, mapSrcXY) => {
-    const out = createEmpty(W, H);
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const [sx, sy] = mapSrcXY(x, y);
-        const x0 = Math.floor(sx), y0 = Math.floor(sy);
-        if (x0 < 0 || y0 < 0 || x0 + 1 >= W || y0 + 1 >= H) continue;
-        if (x0 > W * 0.90 && y0 > H * 0.90) continue;
-        const fx = sx - x0, fy = sy - y0;
-        const i00 = (y0 * W + x0) * 4;
-        const i10 = i00 + 4;
-        const i01 = i00 + W * 4;
-        const i11 = i01 + 4;
-        const a00 = src.data[i00 + 3], a10 = src.data[i10 + 3], a01 = src.data[i01 + 3], a11 = src.data[i11 + 3];
-        if ((a00 | a10 | a01 | a11) === 0) continue;
-        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
-        const outA = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
-        if (outA < 1) continue;
-        const p00 = a00 * w00, p10 = a10 * w10, p01 = a01 * w01, p11 = a11 * w11;
-        const di = (y * W + x) * 4;
-        out.data[di] = Math.round((src.data[i00] * p00 + src.data[i10] * p10 + src.data[i01] * p01 + src.data[i11] * p11) / outA);
-        out.data[di + 1] = Math.round((src.data[i00 + 1] * p00 + src.data[i10 + 1] * p10 + src.data[i01 + 1] * p01 + src.data[i11 + 1] * p11) / outA);
-        out.data[di + 2] = Math.round((src.data[i00 + 2] * p00 + src.data[i10 + 2] * p10 + src.data[i01 + 2] * p01 + src.data[i11 + 2] * p11) / outA);
-        out.data[di + 3] = Math.round(outA);
-      }
-    }
-    return out;
-  };
-
-  const rawSclPair = measurePair(sclera, findEyeMidlineX(sclera));
-  const levelSheet = (src, forceOwnPivot = false) => {
-    if (!src || !levelTilt) return src;
-    const mid = findEyeMidlineX(src);
-    const pair = measurePair(src, mid);
-    const useSclera = !forceOwnPivot && rawSclPair && pair && rawSclPair.dist > 40 && Math.abs(pair.dist / rawSclPair.dist - 1) <= 0.08;
-    const ref = useSclera ? rawSclPair : pair;
-    if (!ref || Math.abs(ref.theta) <= 0.015) return src;
-    const c = Math.cos(ref.theta), s = Math.sin(ref.theta);
-    const ox = ref.midX, oy = ref.midY;
-    return warpBilinear(src, (x, y) => {
-      const dx = x - ox, dy = y - oy;
-      return [ox + dx * c - dy * s, oy + dx * s + dy * c];
-    });
-  };
-
-  let scleraL = levelSheet(sclera);
-  let irisL = levelSheet(iris);
-  let hlL = levelSheet(highlights);
-  let upperL = levelSheet(lashesUpper);
-  let lowerL = levelSheet(lashesLower);
-  let closedL = levelSheet(closed);
-  let browL = levelSheet(brow);
-
-  const sclMidX = findEyeMidlineX(scleraL);
-  const sclPair = measurePair(scleraL, sclMidX);
-  const alignSheet = (src, verticalAnchor = 'mid') => {
-    if (!src || !alignToSclera || !sclPair || sclPair.dist < 40) return src;
-    const mid = findEyeMidlineX(src);
-    const pair = measurePair(src, mid);
-    if (!pair || pair.dist < 40) return src;
-    const scaleDrift = Math.abs(pair.dist / sclPair.dist - 1);
-    const posDrift = Math.hypot(pair.midX - sclPair.midX, pair.midY - sclPair.midY);
-    if (scaleDrift <= 0.08) return src;
-    const invK = pair.dist / sclPair.dist;
-    const sclHAvg = ((sclPair.r.maxY - sclPair.r.minY) + (sclPair.l.maxY - sclPair.l.minY)) * 0.5;
-    const targetY = verticalAnchor === 'top'
-      ? (sclPair.r.minY + sclPair.l.minY) * 0.5 + sclHAvg * 0.14
-      : verticalAnchor === 'bot'
-        ? (sclPair.r.maxY + sclPair.l.maxY) * 0.5 + sclHAvg * 0.08
-        : sclPair.midY;
-    const srcY = pair.midY;
-    return warpBilinear(src, (x, y) => [
-      pair.midX + (x - sclPair.midX) * invK,
-      srcY + (y - targetY) * invK,
-    ]);
-  };
-  upperL = alignSheet(upperL, 'top');
-  lowerL = alignSheet(lowerL, 'bot');
-
   const sideMask = (src, isLeft, minIsland = 8) => {
     const out = createEmpty(W, H);
     if (!src) return out;
@@ -1324,12 +1214,12 @@ export function splitAiEyeLayers({
   };
 
   const buildSide = (isLeft) => {
-    const scleraPng = keepLargestComponents(sideMask(scleraL, isLeft, 12), 1, 20);
-    const irisPng = keepLargestComponents(sideMask(irisL, isLeft, 12), 1, 20);
-    const lashesUpperPng = sideMask(upperL, isLeft, 6);
-    const lashesLowerPng = sideMask(lowerL, isLeft, 4);
-    const hlAll = sideMask(hlL, isLeft, 2);
-    const browPng = browL ? sideMask(browL, isLeft, 6) : createEmpty(W, H);
+    const scleraPng = keepLargestComponents(sideMask(sclera, isLeft, 12), 1, 20);
+    const irisPng = keepLargestComponents(sideMask(iris, isLeft, 12), 1, 20);
+    const lashesUpperPng = sideMask(lashesUpper, isLeft, 6);
+    const lashesLowerPng = sideMask(lashesLower, isLeft, 4);
+    const hlAll = sideMask(highlights, isLeft, 2);
+    const browPng = brow ? sideMask(brow, isLeft, 6) : createEmpty(W, H);
 
     const sb = alphaBounds(scleraPng, 20) ?? { minX: 0, maxX: 10, minY: 0, maxY: 10 };
     const ib = alphaBounds(irisPng, 20) ?? sb;
@@ -1381,7 +1271,7 @@ export function splitAiEyeLayers({
       }
     }
 
-    let closedPng = closedL ? sideMask(closedL, isLeft, 6) : createEmpty(W, H);
+    let closedPng = closed ? sideMask(closed, isLeft, 6) : createEmpty(W, H);
     if (!alphaBounds(closedPng, 4)) {
       let lr = 36, lg = 30, lb = 32, lcnt = 0;
       const ub = alphaBounds(lashesUpperPng, 4);
@@ -1538,24 +1428,23 @@ export function bakeUnderEyeMakeup(hiEye, palette = {}) {
     for (let x = x0; x <= x1; x++) {
       const t = (x - eyeCx) / (sclW * 0.5);
       const absT = Math.abs(t);
-      if (absT > 1.15) continue;
-      const hEnv = absT <= 0.7 ? 1.0 : Math.max(0, 1 - (absT - 0.7) / 0.45);
+      if (absT > 1.05) continue;
+      const hEnv = absT <= 0.78 ? 1.0 : Math.max(0, 1 - (absT - 0.78) / 0.27);
       const by = contourY[x];
-      const yStart = Math.max(0, Math.floor(by - 4));
-      const yEnd = Math.min(EH - 1, Math.ceil(by + sclH * 0.95));
+      const yStart = Math.max(0, Math.floor(by - 2));
+      const yEnd = Math.min(EH - 1, Math.ceil(by + sclH * 0.55));
       for (let y = yStart; y <= yEnd; y++) {
         const i = (y * EW + x) * 4;
         if (skipSclera && scleraPng.data[i + 3] > 20) continue;
         const dy = y - by;
-        const flush = Math.exp(-0.5 * ((dy - sclH * 0.28) / (sclH * 0.24)) ** 2) * hEnv * 0.36 * str;
-        overPixel(dst, i, flushRgb[0], flushRgb[1], flushRgb[2], flush);
-        const puffEnv = Math.exp(-0.5 * (t / 0.68) ** 2);
-        const puff = Math.exp(-0.5 * ((dy - sclH * 0.22) / (sclH * 0.14)) ** 2) * puffEnv * 0.48 * str;
-        overPixel(dst, i, puffRgb[0], puffRgb[1], puffRgb[2], puff);
-        const gloss = Math.exp(-0.5 * ((t - 0.05) / 0.28) ** 2 - 0.5 * ((dy - sclH * 0.20) / (sclH * 0.07)) ** 2) * 0.36 * str;
-        overPixel(dst, i, glossRgb[0], glossRgb[1], glossRgb[2], gloss);
-        const creaseTaper = absT > 0.85 ? Math.max(0, 1 - (absT - 0.85) / 0.25) : 1;
-        const crease = Math.exp(-0.5 * ((dy - sclH * 0.48) / (sclH * 0.085)) ** 2) * Math.exp(-0.5 * (t / 0.72) ** 2) * creaseTaper * 0.44 * str;
+        const innerFlush = Math.exp(-0.5 * ((dy - sclH * 0.06) / (sclH * 0.095)) ** 2) * hEnv * 0.54 * str;
+        overPixel(dst, i, flushRgb[0], flushRgb[1], flushRgb[2], innerFlush);
+        const blend = Math.exp(-0.5 * ((dy - sclH * 0.16) / (sclH * 0.13)) ** 2) * hEnv * 0.30 * str;
+        overPixel(dst, i, flushRgb[0], flushRgb[1], flushRgb[2], blend);
+        const sheen = Math.exp(-0.5 * (t / 0.30) ** 2 - 0.5 * ((dy - sclH * 0.17) / (sclH * 0.055)) ** 2) * 0.16 * str;
+        overPixel(dst, i, puffRgb[0], puffRgb[1], puffRgb[2], sheen);
+        const creaseTaper = absT > 0.85 ? Math.max(0, 1 - (absT - 0.85) / 0.20) : 1;
+        const crease = Math.exp(-0.5 * ((dy - sclH * 0.28) / (sclH * 0.048)) ** 2) * Math.exp(-0.5 * (t / 0.70) ** 2) * creaseTaper * 0.18 * str;
         overPixel(dst, i, creaseRgb[0], creaseRgb[1], creaseRgb[2], crease);
       }
     }
