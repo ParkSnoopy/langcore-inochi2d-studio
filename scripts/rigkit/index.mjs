@@ -1243,18 +1243,38 @@ export function splitAiEyeLayers({
 
     let closedPng = closed ? sideMask(closed, isLeft, 6) : createEmpty(W, H);
     if (!alphaBounds(closedPng, 4)) {
-      const halfW = sclW * 0.52;
-      const thick = Math.max(2, sclH * 0.06);
-      for (let x = Math.round(eyeCx - halfW); x <= Math.round(eyeCx + halfW); x++) {
-        const t = (x - eyeCx) / halfW;
-        const cy = eyeCy + sclH * 0.08 - (1 - t * t) * (sclH * 0.14);
-        for (let dy = -Math.ceil(thick); dy <= Math.ceil(thick); dy++) {
-          const y = Math.round(cy + dy);
-          if (y < 0 || y >= H || x < 0 || x >= W) continue;
-          const a = Math.round(255 * clamp(1 - Math.abs(dy) / (thick + 0.5), 0, 1) * clamp(1 - Math.abs(t) * 0.3, 0, 1));
-          const i = (y * W + x) * 4;
-          closedPng.data[i] = 36; closedPng.data[i + 1] = 30; closedPng.data[i + 2] = 32;
-          closedPng.data[i + 3] = Math.max(closedPng.data[i + 3], a);
+      const ub = alphaBounds(lashesUpperPng, 4);
+      if (ub) {
+        const dyBase = Math.round(sclH * 0.22);
+        for (let y = ub.minY; y <= ub.maxY; y++) {
+          for (let x = ub.minX; x <= ub.maxX; x++) {
+            const si = (y * W + x) * 4;
+            if (lashesUpperPng.data[si + 3] === 0) continue;
+            const t = clamp((x - eyeCx) / (sclW * 0.65), -1, 1);
+            const ny = clamp(y + dyBase - Math.round((1 - t * t) * sclH * 0.08), 0, H - 1);
+            const di = (ny * W + x) * 4;
+            if (lashesUpperPng.data[si + 3] >= closedPng.data[di + 3]) {
+              closedPng.data[di] = lashesUpperPng.data[si];
+              closedPng.data[di + 1] = lashesUpperPng.data[si + 1];
+              closedPng.data[di + 2] = lashesUpperPng.data[si + 2];
+              closedPng.data[di + 3] = lashesUpperPng.data[si + 3];
+            }
+          }
+        }
+      } else {
+        const halfW = sclW * 0.52;
+        const thick = Math.max(2, sclH * 0.06);
+        for (let x = Math.round(eyeCx - halfW); x <= Math.round(eyeCx + halfW); x++) {
+          const t = (x - eyeCx) / halfW;
+          const cy = eyeCy + sclH * 0.08 - (1 - t * t) * (sclH * 0.14);
+          for (let dy = -Math.ceil(thick); dy <= Math.ceil(thick); dy++) {
+            const y = Math.round(cy + dy);
+            if (y < 0 || y >= H || x < 0 || x >= W) continue;
+            const a = Math.round(255 * clamp(1 - Math.abs(dy) / (thick + 0.5), 0, 1) * clamp(1 - Math.abs(t) * 0.3, 0, 1));
+            const i = (y * W + x) * 4;
+            closedPng.data[i] = 36; closedPng.data[i + 1] = 30; closedPng.data[i + 2] = 32;
+            closedPng.data[i + 3] = Math.max(closedPng.data[i + 3], a);
+          }
         }
       }
     }
