@@ -107,10 +107,10 @@ Write a deterministic Node + `pngjs` recipe script using `scripts/rigkit/index.m
 4. Crops every part with padding and commits via `createAtomicPackWriter(targetDir, packId, width, height)` to `public/characters/<id>/parts/<id>.png`, `avatar.png`, and `public/characters/<id>/rig.json` (`schema: 2` pixel-coordinate pivots, relative `./characters/<id>/parts/<id>.png` paths; set `"bust": false` for petite/flat-chested/loose-uniform designs so `resolveRigBust()` does not auto-estimate a chest warp).
 5. Writes `public/characters/<id>/LICENSE.md` **after** `writer.commit()` (since `commit()` atomically swaps the target directory), adds `src/characters/<id>/pack.json` with 5-language `i18n`, and verifies with `npm run check:packs`.
 6. **Clean Eye Extraction Contract**:
-   - Measure true iris centroids from the master sheet (`eyeRCenter`, `eyeLCenter`).
-   - Extract `lashes_upper` strictly above the iris (`y <= cy - 7` or outer wing outside iris) so `lashes_upper` never carves horizontal holes into `iris`; clean with `keepLargestComponents(png, 1)`.
-   - Extract `crease` and `lashes_lower` with color-separation + `removeSmallIslands` / `keepLargestComponents` to eliminate stray dots.
-   - Build `sclera` via `buildScleraInsideLashes(lashesUpper, cx, cy, rx, ry)` so `sclera.minY >= lashes_upper.minY` (never peeks as a white bar above lashes).
+   - Use `extractEyePartsFromMaster(...)` and `computeEyeGazeConfig(...)` from `scripts/rigkit/index.mjs` instead of flat `y <= upperYMax` boxes or rigid ellipse `buildScleraInsideLashes`.
+   - Register separate `eye_R_pupil` and `eye_L_pupil` (zIndex right after `eye_L_iris`, `clipBy: 'eye_*_sclera'`) so the pupil moves cleanly inside the iris with depth parallax.
+   - Set `"lashBend": true` and computed `render.eyeGaze` in `pack.json` so blinks bend `eye_*_lashes_upper` smoothly without double lashes and gaze sweeps across the full sclera.
+   - Verify zero upper-lash overlap over the iris core (`<= 12%`) and `>= 82%` sclera coverage of the iris via `scripts/check-rig-fidelity.mjs`.
    - When bangs heavily overlap lashes/crease, generate a hair-free isolated `eyes_open.png` via Chromium + Gemini Web.
 7. **Shoulder Seam Contract**:
    - **Sleeved tops** (`jacket_torso` + sleeved `arm_R`/`arm_L`): trim bare `body_inner` shoulder/upper-arm stumps inside the torso ribcage across the full sleeve height, and place sleeved `arm_R`/`arm_L` above `body_inner` and below `jacket_torso` so bare skin never pokes over sleeves.

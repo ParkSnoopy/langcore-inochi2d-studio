@@ -609,3 +609,491 @@ export function buildScleraInsideLashes(upperLashPng, cx, cy, rx, ry) {
   }
   return out;
 }
+
+function smoothSeries(arr, x0, x1, radius = 2, passes = 2) {
+  const len = arr.length;
+  // Fill small interior NaN gaps by linear interpolation
+  let last = -1;
+  for (let x = x0; x <= x1; x++) {
+    if (Number.isFinite(arr[x])) {
+      if (last >= 0 && x - last > 1) {
+        for (let k = last + 1; k < x; k++) {
+          const t = (k - last) / (x - last);
+          arr[k] = arr[last] * (1 - t) + arr[x] * t;
+        }
+      }
+      last = x;
+    }
+  }
+  const tmp = new Float32Array(len);
+  for (let p = 0; p < passes; p++) {
+    tmp.set(arr);
+    for (let x = x0; x <= x1; x++) {
+      if (!Number.isFinite(arr[x])) continue;
+      let sum = 0, cnt = 0;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const nx = x + dx;
+        if (nx >= x0 && nx <= x1 && Number.isFinite(arr[nx])) {
+          sum += arr[nx];
+          cnt++;
+        }
+      }
+      if (cnt) tmp[x] = sum / cnt;
+    }
+    arr.set(tmp);
+  }
+}
+
+/**
+ * Contour-based eye stack extractor from master + faceBase.
+ * Traces the curved upper lash arch (never baking iris into lashes_upper),
+ * builds an aperture-matched almond sclera, separates clean iris + pupil +
+ * highlights centered in the sclera, and masks hair out of brow/crease/lower lashes.
+ */
+export function extractEyePartsFromMaster({
+  master,
+  faceBase,
+  hairBangs = null,
+  hairSides = null,
+  eyesClosedSrc = null,
+  xMin,
+  xMax,
+  yMin,
+  yMax,
+  browYMax,
+  creaseYMax,
+  isLeft,
+  irisCenterOffsetX = 0,
+  maxLashThickness = 9,
+}) {
+  const W = master.width;
+  const H = master.height;
+  const px = (x, y) => (y * W + x) * 4;
+  const isHair = (x, y) => {
+    const i = px(x, y);
+    return (
+      (hairBangs && hairBangs.data[i + 3] > 30) ||
+      (hairSides && hairSides.data[i + 3] > 30)
+    );
+  };
+
+  const scleraPng = createEmpty(W, H);
+  const irisPng = createEmpty(W, H);
+  const pupilPng = createEmpty(W, H);
+  const hlMainPng = createEmpty(W, H);
+  const hlSubPng = createEmpty(W, H);
+  let lashesUpperPng = createEmpty(W, H);
+  let lashesLowerPng = createEmpty(W, H);
+  let creasePng = createEmpty(W, H);
+  let browPng = createEmpty(W, H);
+  const starryPng = createEmpty(W, H);
+
+  // 1. Trace upper lash arch column-by-column
+  const lashTopY = new Float32Array(W).fill(NaN);
+  const lashBotY = new Float32Array(W).fill(NaN);
+  let lashX0 = W, lashX1 = -1;
+  for (let x = xMin; x <= xMax; x++) {
+    let top = -1, bot = -1;
+    for (let y = creaseYMax + 1; y <= yMax; y++) {
+      const i = px(x, y);
+      if (master.data[i + 3] < 140) continue;
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const isDarkLash = lum < 72 && (r - b) < 28;
+      if (top < 0) {
+        if (isDarkLash) {
+          top = y;
+          bot = y;
+        }
+      } else if (isDarkLash && y - top <= maxLashThickness) {
+        bot = y;
+      } else if (y - bot >= 2) {
+        break;
+      }
+    }
+    if (top >= 0) {
+      lashTopY[x] = top;
+      lashBotY[x] = bot;
+      if (x < lashX0) lashX0 = x;
+      if (x > lashX1) lashX1 = x;
+    }
+  }
+  if (lashX1 >= lashX0) {
+    smoothSeries(lashTopY, lashX0, lashX1, 2, 2);
+    smoothSeries(lashBotY, lashX0, lashX1, 2, 2);
+  }
+
+  for (let x = lashX0; x <= lashX1; x++) {
+    if (!Number.isFinite(lashTopY[x]) || !Number.isFinite(lashBotY[x])) continue;
+    const y0 = Math.max(yMin, Math.floor(lashTopY[x]) - 2);
+    const y1 = Math.min(yMax, Math.ceil(lashBotY[x]));
+    for (let y = y0; y <= y1; y++) {
+      const i = px(x, y);
+      if (master.data[i + 3] < 120) continue;
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum < 145) {
+        lashesUpperPng.data[i] = r;
+        lashesUpperPng.data[i + 1] = g;
+        lashesUpperPng.data[i + 2] = b;
+        lashesUpperPng.data[i + 3] = 255;
+      }
+    }
+  }
+  lashesUpperPng = keepLargestComponents(lashesUpperPng, 1, 20);
+
+  // 2. Trace true eye-aperture sclera contour below lashBotY
+  const openTopY = new Float32Array(W).fill(NaN);
+  const openBotY = new Float32Array(W).fill(NaN);
+  let sclX0 = W, sclX1 = -1;
+  let sclR = 0, sclG = 0, sclB = 0, sclN = 0;
+
+  for (let x = lashX0 + 2; x <= lashX1 - 2; x++) {
+    if (!Number.isFinite(lashBotY[x])) continue;
+    const startY = Math.ceil(lashBotY[x]);
+    let bot = -1;
+    let skinRun = 0;
+    for (let y = startY; y <= Math.min(yMax, startY + 34); y++) {
+      const i = px(x, y);
+      if (master.data[i + 3] < 140) continue;
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const fr = faceBase.data[i], fg = faceBase.data[i + 1], fb = faceBase.data[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      const diff = Math.abs(r - fr) + Math.abs(g - fg) + Math.abs(b - fb);
+      const isWhiteSclera = lum > 170 && sat < 38 && (b >= fb - 6 || lum > 205);
+      const isDarkIris = lum < 150 && diff > 48;
+      if (isWhiteSclera) {
+        sclR += r; sclG += g; sclB += b; sclN++;
+        bot = y;
+        skinRun = 0;
+      } else if (isDarkIris) {
+        bot = y;
+        skinRun = 0;
+      } else {
+        skinRun++;
+        if (skinRun >= 2 && bot >= 0) break;
+      }
+    }
+    if (bot >= startY + 3) {
+      openTopY[x] = Math.max(lashTopY[x] + 1, lashBotY[x] - 1);
+      openBotY[x] = bot;
+      if (x < sclX0) sclX0 = x;
+      if (x > sclX1) sclX1 = x;
+    }
+  }
+  if (sclX1 >= sclX0) {
+    smoothSeries(openTopY, sclX0, sclX1, 3, 2);
+    smoothSeries(openBotY, sclX0, sclX1, 5, 3);
+  }
+
+  const baseSclR = sclN ? Math.round(sclR / sclN) : 246;
+  const baseSclG = sclN ? Math.round(sclG / sclN) : 242;
+  const baseSclB = sclN ? Math.round(sclB / sclN) : 238;
+  let sclSumX = 0, sclSumY = 0, sclCnt = 0;
+  for (let x = sclX0; x <= sclX1; x++) {
+    if (!Number.isFinite(openTopY[x]) || !Number.isFinite(openBotY[x])) continue;
+    const tY = openTopY[x], bY = openBotY[x];
+    const hCol = Math.max(2, bY - tY);
+    const xEdge = Math.min(x - sclX0 + 1, sclX1 - x + 1);
+    const xAlpha = clamp(xEdge / 2.2, 0, 1);
+    for (let y = Math.floor(tY); y <= Math.ceil(bY); y++) {
+      const topA = clamp(y - tY + 1, 0, 1);
+      const botA = clamp(bY - y + 1, 0, 1);
+      const a = Math.round(255 * Math.min(xAlpha, topA, botA));
+      if (a <= 0) continue;
+      const frac = clamp((y - tY) / hCol, 0, 1);
+      const shadow = clamp(1 - frac / 0.35, 0, 1) * 0.14;
+      const i = px(x, y);
+      scleraPng.data[i] = Math.round(baseSclR * (1 - shadow));
+      scleraPng.data[i + 1] = Math.round(baseSclG * (1 - shadow * 1.05));
+      scleraPng.data[i + 2] = Math.round(baseSclB * (1 - shadow * 0.9));
+      scleraPng.data[i + 3] = a;
+      sclSumX += x; sclSumY += y; sclCnt++;
+    }
+  }
+  const eyeCx = sclCnt ? sclSumX / sclCnt : (xMin + xMax) * 0.5;
+  const eyeCy = sclCnt ? sclSumY / sclCnt : (yMin + yMax) * 0.5;
+
+  // 3. Sample 4 real iris/pupil color stops from largest dark connected component inside aperture
+  const irisMaskPng = createEmpty(W, H);
+  for (let x = sclX0 + 3; x <= sclX1 - 3; x++) {
+    if (!Number.isFinite(openTopY[x]) || !Number.isFinite(openBotY[x])) continue;
+    for (let y = Math.ceil(openTopY[x]) + 1; y <= Math.floor(openBotY[x]) - 1; y++) {
+      const i = px(x, y);
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      if (lum < 142 && !(lum > 165 && sat < 35)) {
+        irisMaskPng.data[i + 3] = 255;
+      }
+    }
+  }
+  const irisComps = findConnectedComponents(irisMaskPng, 128);
+  const topIris = irisComps[0];
+  const samples = [];
+  if (topIris) {
+    for (const p of topIris.pixels) {
+      const i = p * 4;
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum < 165) samples.push({ r, g, b, lum });
+    }
+  }
+  samples.sort((a, b) => a.lum - b.lum);
+  const bandMean = (lo, hi, fallback) => {
+    if (!samples.length) return fallback;
+    const i0 = Math.floor(samples.length * lo);
+    const i1 = Math.max(i0 + 1, Math.floor(samples.length * hi));
+    let sr = 0, sg = 0, sb = 0, n = 0;
+    for (let k = i0; k < i1 && k < samples.length; k++) {
+      sr += samples[k].r; sg += samples[k].g; sb += samples[k].b; n++;
+    }
+    return n ? [Math.round(sr / n), Math.round(sg / n), Math.round(sb / n)] : fallback;
+  };
+  const pupilRGB = bandMean(0.0, 0.12, [38, 22, 18]);
+  const ringRGB = bandMean(0.12, 0.28, [68, 42, 32]);
+  const midRGB = bandMean(0.35, 0.65, [104, 68, 52]);
+  const glowRGB = bandMean(0.72, 0.92, [132, 90, 68]);
+
+  const irx = clamp(Math.max(13.5, Math.min(16.0, (sclX1 - sclX0 + 1) * 0.30)), 12.5, 16.5);
+  const iry = irx * 0.94;
+  const dstIrisCx = eyeCx + irisCenterOffsetX;
+  const dstIrisCy = eyeCy + 0.5;
+  const lerp3 = (a, b, t) => [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+
+  // 4. Render palette-sampled clean iris, circular pupil, and crisp highlights
+  for (let y = Math.floor(dstIrisCy - iry - 2); y <= Math.ceil(dstIrisCy + iry + 2); y++) {
+    for (let x = Math.floor(dstIrisCx - irx - 2); x <= Math.ceil(dstIrisCx + irx + 2); x++) {
+      const d = Math.hypot((x - dstIrisCx) / irx, (y - dstIrisCy) / iry);
+      if (d > 1.0) continue;
+      const edgeA = Math.round(255 * clamp((1.0 - d) / (1.2 / irx), 0, 1));
+      const tVert = clamp((y - (dstIrisCy - iry)) / (2 * iry), 0, 1);
+      let rgb = tVert < 0.38
+        ? lerp3(ringRGB, midRGB, smoothstep(0.05, 0.38, tVert))
+        : lerp3(midRGB, glowRGB, smoothstep(0.50, 0.88, tVert) * (1 - smoothstep(0.68, 0.92, d)));
+      if (d > 0.78) {
+        const ringW = smoothstep(0.78, 0.96, d);
+        rgb = lerp3(rgb, [Math.round(ringRGB[0] * 0.82), Math.round(ringRGB[1] * 0.82), Math.round(ringRGB[2] * 0.82)], ringW);
+      }
+      const di = px(x, y);
+      irisPng.data[di] = rgb[0];
+      irisPng.data[di + 1] = rgb[1];
+      irisPng.data[di + 2] = rgb[2];
+      irisPng.data[di + 3] = edgeA;
+    }
+  }
+
+  const prx = irx * 0.42;
+  const pry = iry * 0.44;
+  const pyCenter = dstIrisCy - 0.5;
+  for (let y = Math.floor(pyCenter - pry - 2); y <= Math.ceil(pyCenter + pry + 2); y++) {
+    for (let x = Math.floor(dstIrisCx - prx - 2); x <= Math.ceil(dstIrisCx + prx + 2); x++) {
+      const d = Math.hypot((x - dstIrisCx) / prx, (y - pyCenter) / pry);
+      if (d > 1.0) continue;
+      const di = px(x, y);
+      pupilPng.data[di] = pupilRGB[0];
+      pupilPng.data[di + 1] = pupilRGB[1];
+      pupilPng.data[di + 2] = pupilRGB[2];
+      pupilPng.data[di + 3] = Math.round(255 * clamp((1.0 - d) / 0.18, 0, 1));
+    }
+  }
+
+  const hlMx = dstIrisCx - irx * 0.32;
+  const hlMy = dstIrisCy - iry * 0.24;
+  for (let y = Math.floor(hlMy - 4); y <= Math.ceil(hlMy + 4); y++) {
+    for (let x = Math.floor(hlMx - 4); x <= Math.ceil(hlMx + 4); x++) {
+      const d = Math.hypot((x - hlMx) / 2.8, (y - hlMy) / 2.4);
+      if (d > 1.0) continue;
+      const di = px(x, y);
+      hlMainPng.data[di] = 255; hlMainPng.data[di + 1] = 252; hlMainPng.data[di + 2] = 248;
+      hlMainPng.data[di + 3] = Math.round(245 * clamp((1.0 - d) / 0.35, 0, 1));
+    }
+  }
+  const hlSx = dstIrisCx + irx * 0.30;
+  const hlSy = dstIrisCy + iry * 0.34;
+  for (let y = Math.floor(hlSy - 3); y <= Math.ceil(hlSy + 3); y++) {
+    for (let x = Math.floor(hlSx - 3); x <= Math.ceil(hlSx + 3); x++) {
+      const d = Math.hypot((x - hlSx) / 2.2, (y - hlSy) / 1.8);
+      if (d > 1.0) continue;
+      const di = px(x, y);
+      hlSubPng.data[di] = 255; hlSubPng.data[di + 1] = 245; hlSubPng.data[di + 2] = 236;
+      hlSubPng.data[di + 3] = Math.round(155 * clamp((1.0 - d) / 0.45, 0, 1));
+    }
+  }
+
+  // 5. Hair-masked brow, crease, and tight lower lashes
+  for (let y = yMin; y <= browYMax; y++) {
+    for (let x = xMin; x <= xMax; x++) {
+      if (isHair(x, y)) continue;
+      const i = px(x, y);
+      if (master.data[i + 3] < 160) continue;
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const diff = Math.abs(r - faceBase.data[i]) + Math.abs(g - faceBase.data[i + 1]) + Math.abs(b - faceBase.data[i + 2]);
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum < 155 && diff > 45) {
+        browPng.data[i] = r; browPng.data[i + 1] = g; browPng.data[i + 2] = b;
+        browPng.data[i + 3] = clamp(Math.round(diff * 3.2), 0, 255);
+      }
+    }
+  }
+  for (let x = Math.max(xMin, lashX0); x <= Math.min(xMax, lashX1); x++) {
+    if (!Number.isFinite(lashTopY[x])) continue;
+    const cy0 = Math.max(browYMax + 1, Math.floor(lashTopY[x]) - 9);
+    const cy1 = Math.max(cy0, Math.floor(lashTopY[x]) - 2);
+    for (let y = cy0; y <= cy1; y++) {
+      if (isHair(x, y)) continue;
+      const i = px(x, y);
+      if (master.data[i + 3] < 160) continue;
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const diff = Math.abs(r - faceBase.data[i]) + Math.abs(g - faceBase.data[i + 1]) + Math.abs(b - faceBase.data[i + 2]);
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum < 195 && lum > 70 && diff > 28) {
+        creasePng.data[i] = r; creasePng.data[i + 1] = g; creasePng.data[i + 2] = b;
+        creasePng.data[i + 3] = clamp(Math.round(diff * 2.8), 0, 255);
+      }
+    }
+  }
+  for (let x = Math.max(xMin, sclX0 - 3); x <= Math.min(xMax, sclX1 + 3); x++) {
+    const cx = clamp(x, sclX0, sclX1);
+    if (!Number.isFinite(openBotY[cx])) continue;
+    const ly0 = Math.floor(openBotY[cx]) - 1;
+    const ly1 = Math.min(yMax, Math.ceil(openBotY[cx]) + 10);
+    for (let y = ly0; y <= ly1; y++) {
+      if (isHair(x, y)) continue;
+      const i = px(x, y);
+      if (master.data[i + 3] < 160 || lashesUpperPng.data[i + 3] > 0) continue;
+      const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
+      const diff = Math.abs(r - faceBase.data[i]) + Math.abs(g - faceBase.data[i + 1]) + Math.abs(b - faceBase.data[i + 2]);
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum > 180 && r - g < 26) continue;
+      if (diff < 28) continue;
+      lashesLowerPng.data[i] = r; lashesLowerPng.data[i + 1] = g; lashesLowerPng.data[i + 2] = b;
+      lashesLowerPng.data[i + 3] = clamp(Math.round(diff * 2.8), 0, 255);
+    }
+  }
+  if (alphaBounds(browPng, 4)) browPng = keepLargestComponents(browPng, 1, 20);
+  else {
+    for (let x = Math.round(eyeCx - 14); x <= Math.round(eyeCx + 14); x++) {
+      const t = (x - eyeCx) / 14;
+      const y = Math.round(browYMax - 4 + t * t * 3);
+      const i = px(x, y);
+      browPng.data[i] = 128; browPng.data[i + 1] = 96; browPng.data[i + 2] = 80;
+      browPng.data[i + 3] = Math.round(180 * (1 - t * t * 0.7));
+    }
+  }
+  if (alphaBounds(creasePng, 4)) creasePng = keepLargestComponents(creasePng, 1, 20);
+  else {
+    for (let x = Math.round(eyeCx - 18); x <= Math.round(eyeCx + 18); x++) {
+      const t = (x - eyeCx) / 18;
+      const y = Math.round(eyeCy - 17 + t * t * 5);
+      const i = px(x, y);
+      creasePng.data[i] = 135; creasePng.data[i + 1] = 95; creasePng.data[i + 2] = 82;
+      creasePng.data[i + 3] = Math.round(140 * (1 - t * t));
+    }
+  }
+  lashesLowerPng = removeSmallIslands(lashesLowerPng, 3, 18);
+
+  // Starry sparkle overlay
+  for (let y = Math.round(dstIrisCy - 10); y <= Math.round(dstIrisCy + 10); y++) {
+    for (let x = Math.round(dstIrisCx - 10); x <= Math.round(dstIrisCx + 10); x++) {
+      const star = Math.pow(Math.abs(x - dstIrisCx) / 8.0, 0.55) + Math.pow(Math.abs(y - dstIrisCy) / 8.0, 0.55);
+      if (star > 1) continue;
+      const i = px(x, y);
+      starryPng.data[i] = 255; starryPng.data[i + 1] = 248; starryPng.data[i + 2] = 225;
+      starryPng.data[i + 3] = Math.round(clamp((1 - star) * 2.4, 0, 1) * 240);
+    }
+  }
+
+  // 6. Aligned closed eye arc matching sclera width & center
+  const sclW = Math.max(30, sclX1 - sclX0 + 1);
+  const closedPng = createEmpty(W, H);
+  const srcClosedBox = eyesClosedSrc ? alphaBounds(eyesClosedSrc, 10) : null;
+  if (eyesClosedSrc && srcClosedBox) {
+    const dstW = Math.round(sclW + 4);
+    const dstH = 14;
+    const dx0 = Math.round(eyeCx - dstW * 0.5);
+    const dy0 = Math.round(eyeCy - 5);
+    const sw = srcClosedBox.maxX - srcClosedBox.minX + 1;
+    const sh = srcClosedBox.maxY - srcClosedBox.minY + 1;
+    for (let dy = 0; dy < dstH; dy++) {
+      const sy = srcClosedBox.minY + (dy / Math.max(1, dstH - 1)) * (sh - 1);
+      const y0 = Math.floor(sy), y1 = Math.min(H - 1, y0 + 1), fy = sy - y0;
+      for (let dx = 0; dx < dstW; dx++) {
+        const sx = srcClosedBox.minX + (dx / Math.max(1, dstW - 1)) * (sw - 1);
+        const x0 = Math.floor(sx), x1 = Math.min(W - 1, x0 + 1), fx = sx - x0;
+        const di = px(clamp(dx0 + dx, 0, W - 1), clamp(dy0 + dy, 0, H - 1));
+        const i00 = px(x0, y0), i10 = px(x1, y0), i01 = px(x0, y1), i11 = px(x1, y1);
+        for (let k = 0; k < 4; k++) {
+          const v0 = eyesClosedSrc.data[i00 + k] * (1 - fx) + eyesClosedSrc.data[i10 + k] * fx;
+          const v1 = eyesClosedSrc.data[i01 + k] * (1 - fx) + eyesClosedSrc.data[i11 + k] * fx;
+          closedPng.data[di + k] = Math.round(v0 * (1 - fy) + v1 * fy);
+        }
+      }
+    }
+  } else {
+    const halfW = sclW * 0.52;
+    for (let x = Math.round(eyeCx - halfW); x <= Math.round(eyeCx + halfW); x++) {
+      const t = (x - eyeCx) / halfW;
+      const cy = eyeCy + 2 - (1 - t * t) * 4.5;
+      for (let dy = -2; dy <= 2; dy++) {
+        const y = Math.round(cy + dy);
+        const a = Math.round(255 * clamp(1 - Math.abs(dy) / 2.2, 0, 1) * clamp(1 - Math.abs(t) * 0.3, 0, 1));
+        const i = px(x, y);
+        closedPng.data[i] = 48; closedPng.data[i + 1] = 28; closedPng.data[i + 2] = 22;
+        closedPng.data[i + 3] = Math.max(closedPng.data[i + 3], a);
+      }
+    }
+  }
+
+  return {
+    scleraPng,
+    irisPng,
+    pupilPng,
+    hlMainPng,
+    hlSubPng,
+    lashesUpperPng,
+    lashesLowerPng,
+    creasePng,
+    closedPng,
+    starryPng,
+    browPng,
+    center: [Number(eyeCx.toFixed(2)), Number(eyeCy.toFixed(2))],
+    irisCenter: [Number(dstIrisCx.toFixed(2)), Number(dstIrisCy.toFixed(2))],
+    scleraSize: [sclW, Math.max(12, Math.round(openBotY[Math.round(eyeCx)] - openTopY[Math.round(eyeCx)] + 1) || 22)],
+    irisSize: [Math.round(irx * 2), Math.round(iry * 2)],
+  };
+}
+
+/**
+ * Compute render.eyeGaze travel values in pack pixels, compensating for
+ * webglRenderer.ts eyeGazeScaleX/Y so iris and pupil sweep cleanly across the sclera.
+ */
+export function computeEyeGazeConfig(scleraW, scleraH, irisW, irisH, hasPupil = true) {
+  const scaleX = clamp((scleraW + 8) / 64, 0.48, 1.0);
+  const scaleY = clamp((scleraH + 8) / 48, 0.45, 1.0);
+  const targetIrisX = clamp((scleraW - irisW) * 0.55 + 2.5, 9.5, 18.0);
+  const targetIrisUpY = clamp(scleraH * 0.24, 4.5, 9.0);
+  const targetIrisDownY = clamp(scleraH * 0.28, 5.5, 10.5);
+  const r1 = (v) => Number(v.toFixed(1));
+  const irisX = r1(targetIrisX / scaleX);
+  const irisUpY = r1(targetIrisUpY / scaleY);
+  const irisDownY = r1(targetIrisDownY / scaleY);
+  const pMul = hasPupil ? 1.18 : 1.0;
+  return {
+    irisX,
+    irisUpY,
+    irisDownY,
+    pupilX: r1(irisX * pMul),
+    pupilUpY: r1(irisUpY * pMul),
+    pupilDownY: r1(irisDownY * pMul),
+    highlightMainX: r1(irisX * 1.08),
+    highlightMainY: r1(irisDownY * 1.04),
+    highlightSubX: r1(irisX * 0.88),
+    highlightSubY: r1(irisDownY * 0.86),
+  };
+}

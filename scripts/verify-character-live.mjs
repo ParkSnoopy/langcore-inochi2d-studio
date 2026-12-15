@@ -39,7 +39,7 @@ with sync_playwright() as p:
     errors, failed = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    page.on("requestfailed", lambda r: failed.append(r.url))
+    page.on("requestfailed", lambda r: failed.append(r.url) if (r.failure or "") != "net::ERR_ABORTED" else None)
 
     page.goto(url, wait_until="networkidle")
     page.wait_for_timeout(2400)
@@ -48,6 +48,14 @@ with sync_playwright() as p:
     eyes_neutral = Image.open(io.BytesIO(page.screenshot(clip={"x": 650, "y": 150, "width": 140, "height": 85})))
     sh_neutral = Image.open(io.BytesIO(page.screenshot(clip={"x": 615, "y": 235, "width": 210, "height": 120})))
     upper_body = Image.open(io.BytesIO(page.screenshot(clip={"x": 540, "y": 80, "width": 360, "height": 340})))
+
+    # Look full left & full right via cursor extremes
+    page.mouse.move(80, 450, steps=6)
+    page.wait_for_timeout(550)
+    eyes_left = Image.open(io.BytesIO(page.screenshot(clip={"x": 640, "y": 150, "width": 160, "height": 95})))
+    page.mouse.move(1360, 450, steps=6)
+    page.wait_for_timeout(550)
+    eyes_right = Image.open(io.BytesIO(page.screenshot(clip={"x": 640, "y": 150, "width": 160, "height": 95})))
 
     # Shift gaze & head pose by dragging on the canvas
     page.mouse.move(720, 320)
@@ -64,17 +72,20 @@ with sync_playwright() as p:
         print("Failed requests:", failed)
         sys.exit(1)
 
-    # Assemble 2x2 contact sheet + upper body on right
-    col_w = max(eyes_neutral.width, sh_neutral.width, eyes_turned.width, sh_turned.width)
+    # Assemble 3x2 contact sheet (neutral/turned/left/right eyes + shoulders) + upper body on right
+    col_w = max(eyes_neutral.width, sh_neutral.width, eyes_turned.width, sh_turned.width, eyes_left.width, eyes_right.width)
     row1_h = max(eyes_neutral.height, eyes_turned.height)
-    row2_h = max(sh_neutral.height, sh_turned.height)
+    row2_h = max(eyes_left.height, eyes_right.height)
+    row3_h = max(sh_neutral.height, sh_turned.height)
     total_w = col_w * 2 + upper_body.width
-    total_h = max(row1_h + row2_h, upper_body.height)
+    total_h = max(row1_h + row2_h + row3_h, upper_body.height)
     sheet = Image.new("RGB", (total_w, total_h), (242, 245, 250))
     sheet.paste(eyes_neutral, (0, 0))
     sheet.paste(eyes_turned, (col_w, 0))
-    sheet.paste(sh_neutral, (0, row1_h))
-    sheet.paste(sh_turned, (col_w, row1_h))
+    sheet.paste(eyes_left, (0, row1_h))
+    sheet.paste(eyes_right, (col_w, row1_h))
+    sheet.paste(sh_neutral, (0, row1_h + row2_h))
+    sheet.paste(sh_turned, (col_w, row1_h + row2_h))
     sheet.paste(upper_body, (col_w * 2, 0))
     sheet.save(out_path)
     print(f"Verified live WebGL2 render -> {out_path} ({sheet.size[0]}x{sheet.size[1]}, 0 errors)")

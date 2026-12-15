@@ -220,6 +220,78 @@ for (const side of ['L', 'R']) {
       console.log(`FAIL ${part.id} has ${speckles} stray speckle islands (max 2)`);
     }
   }
+
+  // Upper-lash iris-leak & sclera-iris coverage gates
+  if (irisPart && lashPart) {
+    const irisImg = partImages.get(irisPart.id);
+    const lashImg = partImages.get(lashPart.id);
+    const ib = irisImg ? alphaBounds(irisImg, 120) : null;
+    if (irisImg && lashImg && ib) {
+      const cx = (ib.minX + ib.maxX) * 0.5;
+      const cy = (ib.minY + ib.maxY) * 0.5;
+      const rx = Math.max(1, (ib.maxX - ib.minX) * 0.325);
+      const ry = Math.max(1, (ib.maxY - ib.minY) * 0.325);
+      let coreTotal = 0, coreOverlap = 0;
+      for (let y = ib.minY; y <= ib.maxY; y++) {
+        for (let x = ib.minX; x <= ib.maxX; x++) {
+          if (Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
+          if (irisImg.data[(y * irisImg.width + x) * 4 + 3] < 120) continue;
+          coreTotal++;
+          const lx = Math.round(irisPart.bounds.x) + x - Math.round(lashPart.bounds.x);
+          const ly = Math.round(irisPart.bounds.y) + y - Math.round(lashPart.bounds.y);
+          if (lx >= 0 && ly >= 0 && lx < lashImg.width && ly < lashImg.height) {
+            if (lashImg.data[(ly * lashImg.width + lx) * 4 + 3] >= 60) coreOverlap++;
+          }
+        }
+      }
+      if (coreTotal > 0 && coreOverlap / coreTotal > 0.12) {
+        failed = true;
+        console.log(`FAIL eye ${side} upper lash overlaps ${(coreOverlap / coreTotal * 100).toFixed(1)}% of iris core (max 12%)`);
+      }
+    }
+  }
+
+  if (irisPart && sclPart) {
+    const irisImg = partImages.get(irisPart.id);
+    const sclImg = partImages.get(sclPart.id);
+    if (irisImg && sclImg) {
+      let irisOpaque = 0, covered = 0;
+      for (let y = 0; y < irisImg.height; y++) {
+        for (let x = 0; x < irisImg.width; x++) {
+          if (irisImg.data[(y * irisImg.width + x) * 4 + 3] < 120) continue;
+          irisOpaque++;
+          const sx = Math.round(irisPart.bounds.x) + x - Math.round(sclPart.bounds.x);
+          const sy = Math.round(irisPart.bounds.y) + y - Math.round(sclPart.bounds.y);
+          if (sx >= 0 && sy >= 0 && sx < sclImg.width && sy < sclImg.height) {
+            if (sclImg.data[(sy * sclImg.width + sx) * 4 + 3] >= 40) covered++;
+          }
+        }
+      }
+      if (irisOpaque > 0 && covered / irisOpaque < 0.82) {
+        failed = true;
+        console.log(`FAIL eye ${side} sclera covers only ${(covered / irisOpaque * 100).toFixed(1)}% of iris (min 82%)`);
+      }
+    }
+  }
+}
+
+// Effective eye-gaze travel gate (checks sibling src/characters/<packId>/pack.json if present)
+{
+  const packId = path.basename(path.dirname(rigPath));
+  const packJsonPath = path.resolve(publicDir, '..', 'src', 'characters', packId, 'pack.json');
+  const sclL = rig.parts.find((p) => p.id === 'eye_L_sclera');
+  const sclR = rig.parts.find((p) => p.id === 'eye_R_sclera');
+  if (fs.existsSync(packJsonPath) && (sclL || sclR)) {
+    const pack = JSON.parse(fs.readFileSync(packJsonPath, 'utf8'));
+    const avgW = sclL && sclR ? (sclL.bounds.w + sclR.bounds.w) * 0.5 : (sclL ?? sclR).bounds.w;
+    const scaleX = Math.max(0.48, Math.min(1.0, avgW / 64));
+    const irisX = pack?.render?.eyeGaze?.irisX ?? 9.5;
+    const effX = irisX * scaleX;
+    if (effX < 7.5) {
+      failed = true;
+      console.log(`FAIL eye gaze travel too small: effective irisX=${effX.toFixed(1)}px (min 7.5px)`);
+    }
+  }
 }
 
 // Rotated arm seam check (+10 deg R, -10 deg L)
