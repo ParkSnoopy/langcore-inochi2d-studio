@@ -1161,13 +1161,153 @@ export function splitAiEyeLayers({
   closed = null,
   brow = null,
   splitX,
+  levelTilt = true,
+  alignToSclera = true,
 }) {
   const W = sclera.width;
   const H = sclera.height;
-  const sx = Math.round(splitX ?? W * 0.5);
+  const fallbackSx = Math.round(splitX ?? W * 0.5);
+
+  const findEyeMidlineX = (png) => {
+    if (!png) return fallbackSx;
+    const colSum = new Float64Array(W);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (x > W * 0.90 && y > H * 0.90) continue;
+        const a = png.data[(y * W + x) * 4 + 3];
+        if (a >= 16) colSum[x] += a;
+      }
+    }
+    let peakL = 0, peakLx = Math.round(W * 0.30);
+    let peakR = 0, peakRx = Math.round(W * 0.70);
+    for (let x = Math.round(W * 0.12); x < Math.round(W * 0.48); x++) {
+      if (colSum[x] > peakL) { peakL = colSum[x]; peakLx = x; }
+    }
+    for (let x = Math.round(W * 0.52); x < Math.round(W * 0.88); x++) {
+      if (colSum[x] > peakR) { peakR = colSum[x]; peakRx = x; }
+    }
+    if (peakL <= 0 || peakR <= 0 || peakRx - peakLx < W * 0.12) return fallbackSx;
+    let bestVal = Infinity, bestX = Math.round((peakLx + peakRx) * 0.5);
+    const xStart = Math.max(Math.round(W * 0.30), peakLx + Math.round((peakRx - peakLx) * 0.25));
+    const xEnd = Math.min(Math.round(W * 0.70), peakRx - Math.round((peakRx - peakLx) * 0.25));
+    for (let x = xStart; x <= xEnd; x++) {
+      if (colSum[x] < bestVal) { bestVal = colSum[x]; bestX = x; }
+    }
+    return bestX;
+  };
+
+  const measurePair = (png, midX) => {
+    if (!png) return null;
+    const sideStats = (x0, x1) => {
+      let sx = 0, sy = 0, sw = 0, minY = H, maxY = -1;
+      for (let y = 0; y < H; y++) {
+        for (let x = x0; x < x1; x++) {
+          if (x > W * 0.90 && y > H * 0.90) continue;
+          const a = png.data[(y * W + x) * 4 + 3];
+          if (a < 20) continue;
+          sx += x * a; sy += y * a; sw += a;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+      if (sw <= 0) return null;
+      return { cx: sx / sw, cy: sy / sw, minY, maxY };
+    };
+    const r = sideStats(0, midX);
+    const l = sideStats(midX, W);
+    if (!r || !l) return null;
+    return {
+      r, l,
+      midX: (r.cx + l.cx) * 0.5,
+      midY: (r.cy + l.cy) * 0.5,
+      dist: l.cx - r.cx,
+      theta: Math.atan2(l.cy - r.cy, l.cx - r.cx),
+    };
+  };
+
+  const warpBilinear = (src, mapSrcXY) => {
+    const out = createEmpty(W, H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const [sx, sy] = mapSrcXY(x, y);
+        const x0 = Math.floor(sx), y0 = Math.floor(sy);
+        if (x0 < 0 || y0 < 0 || x0 + 1 >= W || y0 + 1 >= H) continue;
+        if (x0 > W * 0.90 && y0 > H * 0.90) continue;
+        const fx = sx - x0, fy = sy - y0;
+        const i00 = (y0 * W + x0) * 4;
+        const i10 = i00 + 4;
+        const i01 = i00 + W * 4;
+        const i11 = i01 + 4;
+        const a00 = src.data[i00 + 3], a10 = src.data[i10 + 3], a01 = src.data[i01 + 3], a11 = src.data[i11 + 3];
+        if ((a00 | a10 | a01 | a11) === 0) continue;
+        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+        const outA = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
+        if (outA < 1) continue;
+        const p00 = a00 * w00, p10 = a10 * w10, p01 = a01 * w01, p11 = a11 * w11;
+        const di = (y * W + x) * 4;
+        out.data[di] = Math.round((src.data[i00] * p00 + src.data[i10] * p10 + src.data[i01] * p01 + src.data[i11] * p11) / outA);
+        out.data[di + 1] = Math.round((src.data[i00 + 1] * p00 + src.data[i10 + 1] * p10 + src.data[i01 + 1] * p01 + src.data[i11 + 1] * p11) / outA);
+        out.data[di + 2] = Math.round((src.data[i00 + 2] * p00 + src.data[i10 + 2] * p10 + src.data[i01 + 2] * p01 + src.data[i11 + 2] * p11) / outA);
+        out.data[di + 3] = Math.round(outA);
+      }
+    }
+    return out;
+  };
+
+  const rawSclPair = measurePair(sclera, findEyeMidlineX(sclera));
+  const levelSheet = (src, forceOwnPivot = false) => {
+    if (!src || !levelTilt) return src;
+    const mid = findEyeMidlineX(src);
+    const pair = measurePair(src, mid);
+    const useSclera = !forceOwnPivot && rawSclPair && pair && rawSclPair.dist > 40 && Math.abs(pair.dist / rawSclPair.dist - 1) <= 0.08;
+    const ref = useSclera ? rawSclPair : pair;
+    if (!ref || Math.abs(ref.theta) <= 0.015) return src;
+    const c = Math.cos(ref.theta), s = Math.sin(ref.theta);
+    const ox = ref.midX, oy = ref.midY;
+    return warpBilinear(src, (x, y) => {
+      const dx = x - ox, dy = y - oy;
+      return [ox + dx * c - dy * s, oy + dx * s + dy * c];
+    });
+  };
+
+  let scleraL = levelSheet(sclera);
+  let irisL = levelSheet(iris);
+  let hlL = levelSheet(highlights);
+  let upperL = levelSheet(lashesUpper);
+  let lowerL = levelSheet(lashesLower);
+  let closedL = levelSheet(closed);
+  let browL = levelSheet(brow);
+
+  const sclMidX = findEyeMidlineX(scleraL);
+  const sclPair = measurePair(scleraL, sclMidX);
+  const alignSheet = (src, verticalAnchor = 'mid') => {
+    if (!src || !alignToSclera || !sclPair || sclPair.dist < 40) return src;
+    const mid = findEyeMidlineX(src);
+    const pair = measurePair(src, mid);
+    if (!pair || pair.dist < 40) return src;
+    const scaleDrift = Math.abs(pair.dist / sclPair.dist - 1);
+    const posDrift = Math.hypot(pair.midX - sclPair.midX, pair.midY - sclPair.midY);
+    if (scaleDrift <= 0.08) return src;
+    const invK = pair.dist / sclPair.dist;
+    const sclHAvg = ((sclPair.r.maxY - sclPair.r.minY) + (sclPair.l.maxY - sclPair.l.minY)) * 0.5;
+    const targetY = verticalAnchor === 'top'
+      ? (sclPair.r.minY + sclPair.l.minY) * 0.5 + sclHAvg * 0.14
+      : verticalAnchor === 'bot'
+        ? (sclPair.r.maxY + sclPair.l.maxY) * 0.5 + sclHAvg * 0.08
+        : sclPair.midY;
+    const srcY = pair.midY;
+    return warpBilinear(src, (x, y) => [
+      pair.midX + (x - sclPair.midX) * invK,
+      srcY + (y - targetY) * invK,
+    ]);
+  };
+  upperL = alignSheet(upperL, 'top');
+  lowerL = alignSheet(lowerL, 'bot');
+
   const sideMask = (src, isLeft, minIsland = 8) => {
     const out = createEmpty(W, H);
     if (!src) return out;
+    const sx = findEyeMidlineX(src);
     for (let y = 0; y < H; y++) {
       for (let x = isLeft ? sx : 0; x < (isLeft ? W : sx); x++) {
         // Ignore tiny Gemini corner watermark in bottom-right 10%
@@ -1184,12 +1324,12 @@ export function splitAiEyeLayers({
   };
 
   const buildSide = (isLeft) => {
-    const scleraPng = keepLargestComponents(sideMask(sclera, isLeft, 12), 1, 20);
-    const irisPng = keepLargestComponents(sideMask(iris, isLeft, 12), 1, 20);
-    const lashesUpperPng = sideMask(lashesUpper, isLeft, 6);
-    const lashesLowerPng = sideMask(lashesLower, isLeft, 4);
-    const hlAll = sideMask(highlights, isLeft, 2);
-    const browPng = brow ? sideMask(brow, isLeft, 6) : createEmpty(W, H);
+    const scleraPng = keepLargestComponents(sideMask(scleraL, isLeft, 12), 1, 20);
+    const irisPng = keepLargestComponents(sideMask(irisL, isLeft, 12), 1, 20);
+    const lashesUpperPng = sideMask(upperL, isLeft, 6);
+    const lashesLowerPng = sideMask(lowerL, isLeft, 4);
+    const hlAll = sideMask(hlL, isLeft, 2);
+    const browPng = browL ? sideMask(browL, isLeft, 6) : createEmpty(W, H);
 
     const sb = alphaBounds(scleraPng, 20) ?? { minX: 0, maxX: 10, minY: 0, maxY: 10 };
     const ib = alphaBounds(irisPng, 20) ?? sb;
@@ -1241,7 +1381,7 @@ export function splitAiEyeLayers({
       }
     }
 
-    let closedPng = closed ? sideMask(closed, isLeft, 6) : createEmpty(W, H);
+    let closedPng = closedL ? sideMask(closedL, isLeft, 6) : createEmpty(W, H);
     if (!alphaBounds(closedPng, 4)) {
       let lr = 36, lg = 30, lb = 32, lcnt = 0;
       const ub = alphaBounds(lashesUpperPng, 4);
