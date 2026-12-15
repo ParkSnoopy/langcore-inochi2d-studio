@@ -46,9 +46,14 @@ function compositeParts(partsList, rotateMap = null) {
     const opacity = p.opacity ?? 1;
     const rot = rotateMap?.get(p.id);
     if (!rot) {
-      for (let y = 0; y < img.height; y++) {
-        for (let x = 0; x < img.width; x++) {
-          const sa = (img.data[(y * img.width + x) * 4 + 3] / 255) * opacity;
+      const bw = Math.max(1, Math.round(p.bounds.w));
+      const bh = Math.max(1, Math.round(p.bounds.h));
+      for (let y = 0; y < bh; y++) {
+        const sy = Math.min(img.height - 1, Math.floor((y / bh) * img.height));
+        for (let x = 0; x < bw; x++) {
+          const sx = Math.min(img.width - 1, Math.floor((x / bw) * img.width));
+          const si = (sy * img.width + sx) * 4;
+          const sa = (img.data[si + 3] / 255) * opacity;
           if (!sa) continue;
           const X = Math.round(p.bounds.x) + x;
           const Y = Math.round(p.bounds.y) + y;
@@ -57,7 +62,7 @@ function compositeParts(partsList, rotateMap = null) {
           const da = buf[di + 3];
           const oa = sa + da * (1 - sa);
           for (let k = 0; k < 3; k++) {
-            buf[di + k] = (img.data[(y * img.width + x) * 4 + k] * sa + buf[di + k] * da * (1 - sa)) / oa;
+            buf[di + k] = (img.data[si + k] * sa + buf[di + k] * da * (1 - sa)) / oa;
           }
           buf[di + 3] = oa;
         }
@@ -237,8 +242,8 @@ for (const side of ['L', 'R']) {
           if (Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
           if (irisImg.data[(y * irisImg.width + x) * 4 + 3] < 120) continue;
           coreTotal++;
-          const lx = Math.round(irisPart.bounds.x) + x - Math.round(lashPart.bounds.x);
-          const ly = Math.round(irisPart.bounds.y) + y - Math.round(lashPart.bounds.y);
+          const lx = Math.floor(((irisPart.bounds.x + (x / irisImg.width) * irisPart.bounds.w - lashPart.bounds.x) / lashPart.bounds.w) * lashImg.width);
+          const ly = Math.floor(((irisPart.bounds.y + (y / irisImg.height) * irisPart.bounds.h - lashPart.bounds.y) / lashPart.bounds.h) * lashImg.height);
           if (lx >= 0 && ly >= 0 && lx < lashImg.width && ly < lashImg.height) {
             if (lashImg.data[(ly * lashImg.width + lx) * 4 + 3] >= 60) coreOverlap++;
           }
@@ -260,8 +265,8 @@ for (const side of ['L', 'R']) {
         for (let x = 0; x < irisImg.width; x++) {
           if (irisImg.data[(y * irisImg.width + x) * 4 + 3] < 120) continue;
           irisOpaque++;
-          const sx = Math.round(irisPart.bounds.x) + x - Math.round(sclPart.bounds.x);
-          const sy = Math.round(irisPart.bounds.y) + y - Math.round(sclPart.bounds.y);
+          const sx = Math.floor(((irisPart.bounds.x + (x / irisImg.width) * irisPart.bounds.w - sclPart.bounds.x) / sclPart.bounds.w) * sclImg.width);
+          const sy = Math.floor(((irisPart.bounds.y + (y / irisImg.height) * irisPart.bounds.h - sclPart.bounds.y) / sclPart.bounds.h) * sclImg.height);
           if (sx >= 0 && sy >= 0 && sx < sclImg.width && sy < sclImg.height) {
             if (sclImg.data[(sy * sclImg.width + sx) * 4 + 3] >= 40) covered++;
           }
