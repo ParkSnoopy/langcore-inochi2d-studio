@@ -1161,8 +1161,8 @@ export function splitAiEyeLayers({
   closed = null,
   brow = null,
   splitX,
-  levelTilt = true,
-  alignToSclera = true,
+  levelTilt = false,
+  alignToSclera = false,
 }) {
   const W = sclera.width;
   const H = sclera.height;
