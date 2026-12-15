@@ -332,7 +332,7 @@ export function extractLayerAlpha(src, { mode = 'auto', minTransparentRatio = 0.
  * Atomic pack writer: stages parts, avatar, and schema:2 rig.json into a temporary directory,
  * verifies every referenced PNG exists, and swaps into targetDir atomically.
  */
-export function createAtomicPackWriter(targetDir, packId, width, height) {
+export function createAtomicPackWriter(targetDir, packId, width, height, logicalScale = 1) {
   const parentDir = path.dirname(targetDir);
   fs.mkdirSync(parentDir, { recursive: true });
   const stageDir = path.join(parentDir, `.${packId}.staging.${process.pid}.${Date.now()}`);
@@ -369,7 +369,13 @@ export function createAtomicPackWriter(targetDir, packId, width, height) {
       }
     }
     fs.writeFileSync(path.join(stagePartsDir, `${id}.png`), PNG.sync.write(cropped));
-    return { x: x0, y: y0, w: cw, h: ch };
+    const s = logicalScale || 1;
+    return {
+      x: Number((x0 / s).toFixed(2)),
+      y: Number((y0 / s).toFixed(2)),
+      w: Number((cw / s).toFixed(2)),
+      h: Number((ch / s).toFixed(2)),
+    };
   }
 
   function registerPart({
@@ -377,13 +383,14 @@ export function createAtomicPackWriter(targetDir, packId, width, height) {
     clipBy, grip, opacity = 1, visible = true, includeInSanity = true,
   }) {
     const bounds = cropAndSave(png, id, 2);
+    const s = logicalScale || 1;
     const meta = {
       id,
       name,
       nameZh,
       group,
       zIndex: nextZ++,
-      pivot: [Number(pivotPx[0].toFixed(2)), Number(pivotPx[1].toFixed(2))],
+      pivot: [Number((pivotPx[0] / s).toFixed(2)), Number((pivotPx[1] / s).toFixed(2))],
       meshCols,
       meshRows,
       src: `./characters/${packId}/parts/${id}.png`,
@@ -414,11 +421,12 @@ export function createAtomicPackWriter(targetDir, packId, width, height) {
 
   function commit(manifestHeader, sanityOutPath = null) {
     const sortedParts = [...partsMeta].sort((a, b) => a.zIndex - b.zIndex);
+    const s = logicalScale || 1;
     const rig = {
       schema: 2,
       ...manifestHeader,
-      canvasWidth: width,
-      canvasHeight: height,
+      canvasWidth: Math.round(width / s),
+      canvasHeight: Math.round(height / s),
       parts: sortedParts,
     };
     fs.writeFileSync(path.join(stageDir, 'rig.json'), JSON.stringify(rig, null, 2));
@@ -668,6 +676,8 @@ export function extractEyePartsFromMaster({
 }) {
   const W = master.width;
   const H = master.height;
+  const eyeScale = Math.max(1, (xMax - xMin) / 72);
+  const effMaxLash = Math.round(maxLashThickness * eyeScale);
   const px = (x, y) => (y * W + x) * 4;
   const isHair = (x, y) => {
     const i = px(x, y);
@@ -705,9 +715,9 @@ export function extractEyePartsFromMaster({
           top = y;
           bot = y;
         }
-      } else if (isDarkLash && y - top <= maxLashThickness) {
+      } else if (isDarkLash && y - top <= effMaxLash) {
         bot = y;
-      } else if (y - bot >= 2) {
+      } else if (y - bot >= Math.max(2, Math.round(2 * eyeScale))) {
         break;
       }
     }
@@ -719,24 +729,27 @@ export function extractEyePartsFromMaster({
     }
   }
   if (lashX1 >= lashX0) {
-    smoothSeries(lashTopY, lashX0, lashX1, 2, 2);
-    smoothSeries(lashBotY, lashX0, lashX1, 2, 2);
+    const rLash = Math.max(2, Math.round(2 * eyeScale));
+    smoothSeries(lashTopY, lashX0, lashX1, rLash, 2);
+    smoothSeries(lashBotY, lashX0, lashX1, rLash, 2);
   }
 
+  const lashPadTop = Math.max(2, Math.round(3 * eyeScale));
   for (let x = lashX0; x <= lashX1; x++) {
     if (!Number.isFinite(lashTopY[x]) || !Number.isFinite(lashBotY[x])) continue;
-    const y0 = Math.max(yMin, Math.floor(lashTopY[x]) - 2);
+    const y0 = Math.max(yMin, Math.floor(lashTopY[x]) - lashPadTop);
     const y1 = Math.min(yMax, Math.ceil(lashBotY[x]));
     for (let y = y0; y <= y1; y++) {
       const i = px(x, y);
       if (master.data[i + 3] < 120) continue;
       const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      if (lum < 145) {
+      if (lum < 155) {
+        const softA = Math.round(255 * clamp((155 - lum) / 70, 0, 1));
         lashesUpperPng.data[i] = r;
         lashesUpperPng.data[i + 1] = g;
         lashesUpperPng.data[i + 2] = b;
-        lashesUpperPng.data[i + 3] = 255;
+        lashesUpperPng.data[i + 3] = softA;
       }
     }
   }
@@ -747,13 +760,15 @@ export function extractEyePartsFromMaster({
   const openBotY = new Float32Array(W).fill(NaN);
   let sclX0 = W, sclX1 = -1;
   let sclR = 0, sclG = 0, sclB = 0, sclN = 0;
+  const maxOpenH = Math.round(36 * eyeScale);
+  const minOpenH = Math.max(3, Math.round(3 * eyeScale));
 
-  for (let x = lashX0 + 2; x <= lashX1 - 2; x++) {
+  for (let x = lashX0 + Math.round(2 * eyeScale); x <= lashX1 - Math.round(2 * eyeScale); x++) {
     if (!Number.isFinite(lashBotY[x])) continue;
     const startY = Math.ceil(lashBotY[x]);
     let bot = -1;
     let skinRun = 0;
-    for (let y = startY; y <= Math.min(yMax, startY + 34); y++) {
+    for (let y = startY; y <= Math.min(yMax, startY + maxOpenH); y++) {
       const i = px(x, y);
       if (master.data[i + 3] < 140) continue;
       const r = master.data[i], g = master.data[i + 1], b = master.data[i + 2];
@@ -761,8 +776,8 @@ export function extractEyePartsFromMaster({
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
       const sat = Math.max(r, g, b) - Math.min(r, g, b);
       const diff = Math.abs(r - fr) + Math.abs(g - fg) + Math.abs(b - fb);
-      const isWhiteSclera = lum > 170 && sat < 38 && (b >= fb - 6 || lum > 205);
-      const isDarkIris = lum < 150 && diff > 48;
+      const isWhiteSclera = lum > 158 && sat < 40 && (b >= fb - 8 || lum > 195);
+      const isDarkIris = lum < 162 && diff > 42;
       if (isWhiteSclera) {
         sclR += r; sclG += g; sclB += b; sclN++;
         bot = y;
@@ -772,10 +787,10 @@ export function extractEyePartsFromMaster({
         skinRun = 0;
       } else {
         skinRun++;
-        if (skinRun >= 2 && bot >= 0) break;
+        if (skinRun >= Math.max(2, Math.round(2 * eyeScale)) && bot >= 0) break;
       }
     }
-    if (bot >= startY + 3) {
+    if (bot >= startY + minOpenH) {
       openTopY[x] = Math.max(lashTopY[x] + 1, lashBotY[x] - 1);
       openBotY[x] = bot;
       if (x < sclX0) sclX0 = x;
@@ -783,8 +798,8 @@ export function extractEyePartsFromMaster({
     }
   }
   if (sclX1 >= sclX0) {
-    smoothSeries(openTopY, sclX0, sclX1, 3, 2);
-    smoothSeries(openBotY, sclX0, sclX1, 5, 3);
+    smoothSeries(openTopY, sclX0, sclX1, Math.max(3, Math.round(3 * eyeScale)), 2);
+    smoothSeries(openBotY, sclX0, sclX1, Math.max(5, Math.round(5 * eyeScale)), 3);
   }
 
   const baseSclR = sclN ? Math.round(sclR / sclN) : 246;
@@ -856,29 +871,57 @@ export function extractEyePartsFromMaster({
   const midRGB = bandMean(0.35, 0.65, [104, 68, 52]);
   const glowRGB = bandMean(0.72, 0.92, [132, 90, 68]);
 
-  const irx = clamp(Math.max(13.5, Math.min(16.0, (sclX1 - sclX0 + 1) * 0.30)), 12.5, 16.5);
+  const irx = clamp(Math.max(13.5 * eyeScale, Math.min(16.0 * eyeScale, (sclX1 - sclX0 + 1) * 0.30)), 12.5 * eyeScale, 17.5 * eyeScale);
   const iry = irx * 0.94;
   const dstIrisCx = eyeCx + irisCenterOffsetX;
-  const dstIrisCy = eyeCy + 0.5;
+  const dstIrisCy = eyeCy + 0.5 * eyeScale;
+  const srcIrisCx = topIris ? topIris.cx : eyeCx;
+  const srcIrisCy = topIris ? topIris.cy : eyeCy;
   const lerp3 = (a, b, t) => [
     Math.round(a[0] + (b[0] - a[0]) * t),
     Math.round(a[1] + (b[1] - a[1]) * t),
     Math.round(a[2] + (b[2] - a[2]) * t),
   ];
 
-  // 4. Render palette-sampled clean iris, circular pupil, and crisp highlights
+  // 4. Preserve real painted iris texture centered on dstIrisCx/Cy, with clean pupil + highlights
   for (let y = Math.floor(dstIrisCy - iry - 2); y <= Math.ceil(dstIrisCy + iry + 2); y++) {
     for (let x = Math.floor(dstIrisCx - irx - 2); x <= Math.ceil(dstIrisCx + irx + 2); x++) {
       const d = Math.hypot((x - dstIrisCx) / irx, (y - dstIrisCy) / iry);
       if (d > 1.0) continue;
-      const edgeA = Math.round(255 * clamp((1.0 - d) / (1.2 / irx), 0, 1));
+      const edgeA = Math.round(255 * clamp((1.0 - d) / (1.4 * eyeScale / irx), 0, 1));
       const tVert = clamp((y - (dstIrisCy - iry)) / (2 * iry), 0, 1);
-      let rgb = tVert < 0.38
+      let fallbackRgb = tVert < 0.38
         ? lerp3(ringRGB, midRGB, smoothstep(0.05, 0.38, tVert))
         : lerp3(midRGB, glowRGB, smoothstep(0.50, 0.88, tVert) * (1 - smoothstep(0.68, 0.92, d)));
-      if (d > 0.78) {
-        const ringW = smoothstep(0.78, 0.96, d);
-        rgb = lerp3(rgb, [Math.round(ringRGB[0] * 0.82), Math.round(ringRGB[1] * 0.82), Math.round(ringRGB[2] * 0.82)], ringW);
+      if (d > 0.80) {
+        const ringW = smoothstep(0.80, 0.97, d);
+        fallbackRgb = lerp3(fallbackRgb, [Math.round(ringRGB[0] * 0.82), Math.round(ringRGB[1] * 0.82), Math.round(ringRGB[2] * 0.82)], ringW);
+      }
+      const sx = Math.round(srcIrisCx + (x - dstIrisCx));
+      const sy = Math.round(srcIrisCy + (y - dstIrisCy));
+      let rgb = fallbackRgb;
+      if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
+        const si = px(sx, sy);
+        const r = master.data[si], g = master.data[si + 1], b = master.data[si + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        const belowLash = Number.isFinite(lashBotY[sx]) ? sy >= lashBotY[sx] + Math.round(eyeScale) : true;
+        const aboveBot = Number.isFinite(openBotY[sx]) ? sy <= openBotY[sx] - Math.round(eyeScale) : true;
+        const isHL = belowLash && lum > 178 && d < 0.80;
+        const isWhiteSclera = lum > 172 && sat < 32;
+        const isSkin = lum > 155 && (r - g) > 22;
+        if (isHL) {
+          if (y < dstIrisCy + eyeScale) {
+            hlMainPng.data[px(x, y)] = 255; hlMainPng.data[px(x, y) + 1] = 252; hlMainPng.data[px(x, y) + 2] = 248;
+            hlMainPng.data[px(x, y) + 3] = edgeA;
+          } else {
+            hlSubPng.data[px(x, y)] = 255; hlSubPng.data[px(x, y) + 1] = 245; hlSubPng.data[px(x, y) + 2] = 236;
+            hlSubPng.data[px(x, y) + 3] = Math.round(edgeA * 0.85);
+          }
+        } else if (belowLash && aboveBot && !isWhiteSclera && !isSkin && lum < 168 && d > 0.42 && d < 0.86) {
+          const blend = smoothstep(0.42, 0.56, d) * (1 - smoothstep(0.76, 0.86, d)) * 0.65;
+          rgb = lerp3(fallbackRgb, [r, g, b], blend);
+        }
       }
       const di = px(x, y);
       irisPng.data[di] = rgb[0];
@@ -888,9 +931,9 @@ export function extractEyePartsFromMaster({
     }
   }
 
-  const prx = irx * 0.42;
-  const pry = iry * 0.44;
-  const pyCenter = dstIrisCy - 0.5;
+  const prx = irx * 0.40;
+  const pry = iry * 0.42;
+  const pyCenter = dstIrisCy - 0.5 * eyeScale;
   for (let y = Math.floor(pyCenter - pry - 2); y <= Math.ceil(pyCenter + pry + 2); y++) {
     for (let x = Math.floor(dstIrisCx - prx - 2); x <= Math.ceil(dstIrisCx + prx + 2); x++) {
       const d = Math.hypot((x - dstIrisCx) / prx, (y - pyCenter) / pry);
@@ -899,30 +942,36 @@ export function extractEyePartsFromMaster({
       pupilPng.data[di] = pupilRGB[0];
       pupilPng.data[di + 1] = pupilRGB[1];
       pupilPng.data[di + 2] = pupilRGB[2];
-      pupilPng.data[di + 3] = Math.round(255 * clamp((1.0 - d) / 0.18, 0, 1));
+      pupilPng.data[di + 3] = Math.round(255 * clamp((1.0 - d) / 0.22, 0, 1));
     }
   }
 
-  const hlMx = dstIrisCx - irx * 0.32;
-  const hlMy = dstIrisCy - iry * 0.24;
-  for (let y = Math.floor(hlMy - 4); y <= Math.ceil(hlMy + 4); y++) {
-    for (let x = Math.floor(hlMx - 4); x <= Math.ceil(hlMx + 4); x++) {
-      const d = Math.hypot((x - hlMx) / 2.8, (y - hlMy) / 2.4);
-      if (d > 1.0) continue;
-      const di = px(x, y);
-      hlMainPng.data[di] = 255; hlMainPng.data[di + 1] = 252; hlMainPng.data[di + 2] = 248;
-      hlMainPng.data[di + 3] = Math.round(245 * clamp((1.0 - d) / 0.35, 0, 1));
+  if (!alphaBounds(hlMainPng, 4)) {
+    const hlMx = dstIrisCx - irx * 0.32;
+    const hlMy = dstIrisCy - iry * 0.24;
+    const hrX = 2.8 * eyeScale, hrY = 2.4 * eyeScale;
+    for (let y = Math.floor(hlMy - hrY - 2); y <= Math.ceil(hlMy + hrY + 2); y++) {
+      for (let x = Math.floor(hlMx - hrX - 2); x <= Math.ceil(hlMx + hrX + 2); x++) {
+        const d = Math.hypot((x - hlMx) / hrX, (y - hlMy) / hrY);
+        if (d > 1.0) continue;
+        const di = px(x, y);
+        hlMainPng.data[di] = 255; hlMainPng.data[di + 1] = 252; hlMainPng.data[di + 2] = 248;
+        hlMainPng.data[di + 3] = Math.round(245 * clamp((1.0 - d) / 0.35, 0, 1));
+      }
     }
   }
-  const hlSx = dstIrisCx + irx * 0.30;
-  const hlSy = dstIrisCy + iry * 0.34;
-  for (let y = Math.floor(hlSy - 3); y <= Math.ceil(hlSy + 3); y++) {
-    for (let x = Math.floor(hlSx - 3); x <= Math.ceil(hlSx + 3); x++) {
-      const d = Math.hypot((x - hlSx) / 2.2, (y - hlSy) / 1.8);
-      if (d > 1.0) continue;
-      const di = px(x, y);
-      hlSubPng.data[di] = 255; hlSubPng.data[di + 1] = 245; hlSubPng.data[di + 2] = 236;
-      hlSubPng.data[di + 3] = Math.round(155 * clamp((1.0 - d) / 0.45, 0, 1));
+  if (!alphaBounds(hlSubPng, 4)) {
+    const hlSx = dstIrisCx + irx * 0.30;
+    const hlSy = dstIrisCy + iry * 0.34;
+    const hrX = 2.2 * eyeScale, hrY = 1.8 * eyeScale;
+    for (let y = Math.floor(hlSy - hrY - 2); y <= Math.ceil(hlSy + hrY + 2); y++) {
+      for (let x = Math.floor(hlSx - hrX - 2); x <= Math.ceil(hlSx + hrX + 2); x++) {
+        const d = Math.hypot((x - hlSx) / hrX, (y - hlSy) / hrY);
+        if (d > 1.0) continue;
+        const di = px(x, y);
+        hlSubPng.data[di] = 255; hlSubPng.data[di + 1] = 245; hlSubPng.data[di + 2] = 236;
+        hlSubPng.data[di + 3] = Math.round(155 * clamp((1.0 - d) / 0.45, 0, 1));
+      }
     }
   }
 
