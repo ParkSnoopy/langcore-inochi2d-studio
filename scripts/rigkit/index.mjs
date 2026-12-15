@@ -1341,3 +1341,105 @@ export function splitAiEyeLayers({
 
   return { eyeR: buildSide(false), eyeL: buildSide(true) };
 }
+
+export function bakeUnderEyeMakeup(hiEye, palette = {}) {
+  const { scleraPng, lashesLowerPng, closedPng } = hiEye;
+  const EW = scleraPng.width, EH = scleraPng.height;
+  const sb = alphaBounds(scleraPng, 20);
+  if (!sb) return { lowerWithMakeup: lashesLowerPng, closedWithMakeup: closedPng };
+  const flushRgb = palette.flush ?? [214, 152, 170];
+  const puffRgb = palette.puff ?? [252, 238, 244];
+  const glossRgb = palette.gloss ?? [255, 250, 252];
+  const creaseRgb = palette.crease ?? [174, 118, 134];
+  const strength = palette.strength ?? 1.0;
+
+  const overPixel = (png, idx, sr, sg, sbC, sa) => {
+    if (sa <= 0) return;
+    const a = clamp(sa, 0, 1);
+    const da = png.data[idx + 3] / 255;
+    const outA = a + da * (1 - a);
+    if (outA <= 0) return;
+    png.data[idx] = Math.round((sr * a + png.data[idx] * da * (1 - a)) / outA);
+    png.data[idx + 1] = Math.round((sg * a + png.data[idx + 1] * da * (1 - a)) / outA);
+    png.data[idx + 2] = Math.round((sbC * a + png.data[idx + 2] * da * (1 - a)) / outA);
+    png.data[idx + 3] = Math.round(outA * 255);
+  };
+
+  const sclW = sb.maxX - sb.minX + 1;
+  const sclH = sb.maxY - sb.minY + 1;
+  const eyeCx = (sb.minX + sb.maxX) * 0.5;
+  const eyeCy = (sb.minY + sb.maxY) * 0.5;
+  const ext = Math.round(sclW * 0.18);
+  const x0 = Math.max(0, sb.minX - ext);
+  const x1 = Math.min(EW - 1, sb.maxX + ext);
+
+  const rawBot = new Float32Array(EW).fill(-1);
+  for (let x = sb.minX; x <= sb.maxX; x++) {
+    for (let y = sb.maxY; y >= sb.minY; y--) {
+      if (scleraPng.data[(y * EW + x) * 4 + 3] > 20) { rawBot[x] = y; break; }
+    }
+  }
+  const slopeL = (rawBot[Math.min(sb.maxX, sb.minX + 18)] - rawBot[sb.minX]) / 18;
+  const slopeR = (rawBot[sb.maxX] - rawBot[Math.max(sb.minX, sb.maxX - 18)]) / 18;
+  for (let x = x0; x < sb.minX; x++) rawBot[x] = rawBot[sb.minX] + (x - sb.minX) * slopeL * 0.6;
+  for (let x = sb.maxX + 1; x <= x1; x++) rawBot[x] = rawBot[sb.maxX] + (x - sb.maxX) * slopeR * 0.6;
+
+  const botY = new Float32Array(EW);
+  for (let x = x0; x <= x1; x++) {
+    let sum = 0, cnt = 0;
+    for (let k = -12; k <= 12; k++) {
+      const xx = clamp(x + k, x0, x1);
+      if (rawBot[xx] >= 0) { sum += rawBot[xx]; cnt++; }
+    }
+    botY[x] = cnt > 0 ? sum / cnt : sb.maxY;
+  }
+
+  const paintMakeup = (dst, contourY, skipSclera, str) => {
+    for (let x = x0; x <= x1; x++) {
+      const t = (x - eyeCx) / (sclW * 0.5);
+      const absT = Math.abs(t);
+      if (absT > 1.15) continue;
+      const hEnv = absT <= 0.7 ? 1.0 : Math.max(0, 1 - (absT - 0.7) / 0.45);
+      const by = contourY[x];
+      const yStart = Math.max(0, Math.floor(by - 4));
+      const yEnd = Math.min(EH - 1, Math.ceil(by + sclH * 0.95));
+      for (let y = yStart; y <= yEnd; y++) {
+        const i = (y * EW + x) * 4;
+        if (skipSclera && scleraPng.data[i + 3] > 20) continue;
+        const dy = y - by;
+        const flush = Math.exp(-0.5 * ((dy - sclH * 0.28) / (sclH * 0.24)) ** 2) * hEnv * 0.36 * str;
+        overPixel(dst, i, flushRgb[0], flushRgb[1], flushRgb[2], flush);
+        const puffEnv = Math.exp(-0.5 * (t / 0.68) ** 2);
+        const puff = Math.exp(-0.5 * ((dy - sclH * 0.22) / (sclH * 0.14)) ** 2) * puffEnv * 0.48 * str;
+        overPixel(dst, i, puffRgb[0], puffRgb[1], puffRgb[2], puff);
+        const gloss = Math.exp(-0.5 * ((t - 0.05) / 0.28) ** 2 - 0.5 * ((dy - sclH * 0.20) / (sclH * 0.07)) ** 2) * 0.36 * str;
+        overPixel(dst, i, glossRgb[0], glossRgb[1], glossRgb[2], gloss);
+        const creaseTaper = absT > 0.85 ? Math.max(0, 1 - (absT - 0.85) / 0.25) : 1;
+        const crease = Math.exp(-0.5 * ((dy - sclH * 0.48) / (sclH * 0.085)) ** 2) * Math.exp(-0.5 * (t / 0.72) ** 2) * creaseTaper * 0.44 * str;
+        overPixel(dst, i, creaseRgb[0], creaseRgb[1], creaseRgb[2], crease);
+      }
+    }
+  };
+
+  const lowerWithMakeup = createEmpty(EW, EH);
+  paintMakeup(lowerWithMakeup, botY, true, strength);
+  for (let i = 0; i < EW * EH * 4; i += 4) {
+    if (lashesLowerPng.data[i + 3] > 0) {
+      overPixel(lowerWithMakeup, i, lashesLowerPng.data[i], lashesLowerPng.data[i + 1], lashesLowerPng.data[i + 2], lashesLowerPng.data[i + 3] / 255);
+    }
+  }
+
+  const closedWithMakeup = createEmpty(EW, EH);
+  const closedBot = new Float32Array(EW);
+  for (let x = x0; x <= x1; x++) {
+    const t = clamp((x - eyeCx) / (sclW * 0.55), -1, 1);
+    closedBot[x] = eyeCy + sclH * 0.14 - (1 - t * t) * sclH * 0.12;
+  }
+  paintMakeup(closedWithMakeup, closedBot, false, strength * 0.85);
+  for (let i = 0; i < EW * EH * 4; i += 4) {
+    if (closedPng.data[i + 3] > 0) {
+      overPixel(closedWithMakeup, i, closedPng.data[i], closedPng.data[i + 1], closedPng.data[i + 2], closedPng.data[i + 3] / 255);
+    }
+  }
+  return { lowerWithMakeup, closedWithMakeup };
+}

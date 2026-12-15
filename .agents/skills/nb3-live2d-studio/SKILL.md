@@ -96,4 +96,5 @@ If a phase failed, suggest a Character remake issue: https://github.com/Misakago
 | **Anime fidelity** | translucent brows (~68% alpha over bangs), translucent upper lashes (~28% alpha over bangs), dynamic bangs forehead shadow |
 | **Studio minimalism** | Zero redundant top-left logo, zero verbose subtitles/badges, zero decorative dots in buttons |
 | **Mobile ergonomics** | `100dvh`, `viewport-fit=cover`, non-blocking `42dvh` sheet, gentle `0.08–0.10` lift, idle PiP hidden (`1×1 opacity: 0`) |
+| **Quality & Reference Proportions** | Always prioritize visual quality and exact reference proportions (`scleraW/faceW`, `irisW/scleraW`, upward iris tuck, under-eye makeup color/contour) over presets or speed; keep full native texture resolution (never downscale to `864×1152`) and verify neutral, L/R gaze, `happy`, and `wink` live side-by-side against the reference |
 | **Security & hygiene** | Never store API keys in repo/scripts; scrub `.DS_Store` before zip/deploy |
