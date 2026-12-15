@@ -1243,38 +1243,81 @@ export function splitAiEyeLayers({
 
     let closedPng = closed ? sideMask(closed, isLeft, 6) : createEmpty(W, H);
     if (!alphaBounds(closedPng, 4)) {
+      let lr = 36, lg = 30, lb = 32, lcnt = 0;
       const ub = alphaBounds(lashesUpperPng, 4);
       if (ub) {
-        const dyBase = Math.round(sclH * 0.22);
-        for (let y = ub.minY; y <= ub.maxY; y++) {
-          for (let x = ub.minX; x <= ub.maxX; x++) {
-            const si = (y * W + x) * 4;
-            if (lashesUpperPng.data[si + 3] === 0) continue;
-            const t = clamp((x - eyeCx) / (sclW * 0.65), -1, 1);
-            const ny = clamp(y + dyBase - Math.round((1 - t * t) * sclH * 0.08), 0, H - 1);
-            const di = (ny * W + x) * 4;
-            if (lashesUpperPng.data[si + 3] >= closedPng.data[di + 3]) {
-              closedPng.data[di] = lashesUpperPng.data[si];
-              closedPng.data[di + 1] = lashesUpperPng.data[si + 1];
-              closedPng.data[di + 2] = lashesUpperPng.data[si + 2];
-              closedPng.data[di + 3] = lashesUpperPng.data[si + 3];
+        let sr = 0, sg = 0, sbSum = 0;
+        for (let y = ub.minY; y <= ub.maxY; y += 2) {
+          for (let x = ub.minX; x <= ub.maxX; x += 2) {
+            const i = (y * W + x) * 4;
+            if (lashesUpperPng.data[i + 3] < 200) continue;
+            const lum = 0.299 * lashesUpperPng.data[i] + 0.587 * lashesUpperPng.data[i + 1] + 0.114 * lashesUpperPng.data[i + 2];
+            if (lum < 75) {
+              sr += lashesUpperPng.data[i]; sg += lashesUpperPng.data[i + 1]; sbSum += lashesUpperPng.data[i + 2];
+              lcnt++;
             }
           }
         }
-      } else {
-        const halfW = sclW * 0.52;
-        const thick = Math.max(2, sclH * 0.06);
-        for (let x = Math.round(eyeCx - halfW); x <= Math.round(eyeCx + halfW); x++) {
-          const t = (x - eyeCx) / halfW;
-          const cy = eyeCy + sclH * 0.08 - (1 - t * t) * (sclH * 0.14);
-          for (let dy = -Math.ceil(thick); dy <= Math.ceil(thick); dy++) {
-            const y = Math.round(cy + dy);
-            if (y < 0 || y >= H || x < 0 || x >= W) continue;
-            const a = Math.round(255 * clamp(1 - Math.abs(dy) / (thick + 0.5), 0, 1) * clamp(1 - Math.abs(t) * 0.3, 0, 1));
+        if (lcnt > 0) { lr = Math.round(sr / lcnt); lg = Math.round(sg / lcnt); lb = Math.round(sbSum / lcnt); }
+      }
+      const sideDir = isLeft ? 1 : -1;
+      const halfW = sclW * 0.54;
+      const archY = (t) => eyeCy + sclH * 0.14 - (1 - t * t) * (sclH * 0.15);
+      const stamp = (px, py, rad, aMul = 1) => {
+        const rCeil = Math.ceil(rad + 1);
+        for (let dy = -rCeil; dy <= rCeil; dy++) {
+          const y = Math.round(py + dy);
+          if (y < 0 || y >= H) continue;
+          for (let dx = -rCeil; dx <= rCeil; dx++) {
+            const x = Math.round(px + dx);
+            if (x < 0 || x >= W) continue;
+            const d = Math.hypot(x - px, y - py);
+            if (d > rad + 1) continue;
+            const a = Math.round(255 * clamp(1 - Math.max(0, d - rad), 0, 1) * aMul);
             const i = (y * W + x) * 4;
-            closedPng.data[i] = 36; closedPng.data[i + 1] = 30; closedPng.data[i + 2] = 32;
-            closedPng.data[i + 3] = Math.max(closedPng.data[i + 3], a);
+            if (a > closedPng.data[i + 3]) {
+              closedPng.data[i] = lr; closedPng.data[i + 1] = lg; closedPng.data[i + 2] = lb;
+              closedPng.data[i + 3] = a;
+            }
           }
+        }
+      };
+      const steps = Math.max(120, Math.round(halfW * 2.6));
+      for (let s = 0; s <= steps; s++) {
+        const t = -1.05 + (2.10 * s) / steps;
+        const x = eyeCx + t * halfW;
+        const y = archY(t);
+        const thick = Math.max(2, sclH * 0.068 * clamp(1 - Math.abs(t) * 0.45, 0.28, 1));
+        stamp(x, y, thick, 1);
+      }
+      // Subtle winged outer eyeliner flick
+      for (let s = 0; s <= 40; s++) {
+        const f = s / 40;
+        const t = sideDir * (0.95 + f * 0.22);
+        const x = eyeCx + t * halfW;
+        const y = archY(sideDir * 0.95) - f * f * sclH * 0.10;
+        stamp(x, y, Math.max(1, sclH * 0.042 * (1 - f * 0.82)), 1 - f * 0.15);
+      }
+      // 5 delicate curved tapered fanned eyelashes along the closed arch
+      const lashes = [
+        [-0.15, 0.24, 0.05],
+        [0.10, 0.30, 0.18],
+        [0.35, 0.32, 0.32],
+        [0.58, 0.28, 0.46],
+        [0.78, 0.22, 0.58],
+      ];
+      for (const [tOff, lenRatio, outRatio] of lashes) {
+        const t0 = tOff * sideDir;
+        const bx = eyeCx + t0 * halfW;
+        const by = archY(t0);
+        const len = sclH * lenRatio;
+        const lSteps = Math.max(30, Math.round(len * 1.5));
+        for (let s = 0; s <= lSteps; s++) {
+          const f = s / lSteps;
+          const lx = bx + sideDir * (outRatio * f + 0.18 * f * f) * len;
+          const ly = by - (f - 0.12 * f * f) * len;
+          const rad = Math.max(0.8, sclH * 0.042 * Math.pow(1 - f, 1.25));
+          stamp(lx, ly, rad, 1 - f * 0.12);
         }
       }
     }
