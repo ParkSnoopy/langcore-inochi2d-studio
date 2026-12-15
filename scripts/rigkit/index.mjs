@@ -1146,3 +1146,135 @@ export function computeEyeGazeConfig(scleraW, scleraH, irisW, irisH, hasPupil = 
     highlightSubY: r1(irisDownY * 0.86),
   };
 }
+
+/**
+ * Split 5 AI-generated per-layer eye sheets (p4_eyes.txt workflow: sclera, iris,
+ * highlights, lashesUpper, lashesLower) cleanly into R (x < splitX) and L (x >= splitX)
+ * without any pixel-threshold carving or synthetic iris repainting.
+ */
+export function splitAiEyeLayers({
+  sclera,
+  iris,
+  highlights,
+  lashesUpper,
+  lashesLower,
+  closed = null,
+  brow = null,
+  splitX,
+}) {
+  const W = sclera.width;
+  const H = sclera.height;
+  const sx = Math.round(splitX ?? W * 0.5);
+  const sideMask = (src, isLeft, minIsland = 8) => {
+    const out = createEmpty(W, H);
+    if (!src) return out;
+    for (let y = 0; y < H; y++) {
+      for (let x = isLeft ? sx : 0; x < (isLeft ? W : sx); x++) {
+        // Ignore tiny Gemini corner watermark in bottom-right 10%
+        if (x > W * 0.90 && y > H * 0.90) continue;
+        const i = (y * W + x) * 4;
+        if (src.data[i + 3] < 12) continue;
+        out.data[i] = src.data[i];
+        out.data[i + 1] = src.data[i + 1];
+        out.data[i + 2] = src.data[i + 2];
+        out.data[i + 3] = src.data[i + 3];
+      }
+    }
+    return minIsland > 0 ? removeSmallIslands(out, minIsland, 16) : out;
+  };
+
+  const buildSide = (isLeft) => {
+    const scleraPng = keepLargestComponents(sideMask(sclera, isLeft, 12), 1, 20);
+    const irisPng = keepLargestComponents(sideMask(iris, isLeft, 12), 1, 20);
+    const lashesUpperPng = sideMask(lashesUpper, isLeft, 6);
+    const lashesLowerPng = sideMask(lashesLower, isLeft, 4);
+    const hlAll = sideMask(highlights, isLeft, 2);
+    const browPng = brow ? sideMask(brow, isLeft, 6) : createEmpty(W, H);
+
+    const sb = alphaBounds(scleraPng, 20) ?? { minX: 0, maxX: 10, minY: 0, maxY: 10 };
+    const ib = alphaBounds(irisPng, 20) ?? sb;
+    const eyeCx = (sb.minX + sb.maxX) * 0.5;
+    const eyeCy = (sb.minY + sb.maxY) * 0.5;
+    const irisCx = (ib.minX + ib.maxX) * 0.5;
+    const irisCy = (ib.minY + ib.maxY) * 0.5;
+    const sclW = sb.maxX - sb.minX + 1;
+    const sclH = sb.maxY - sb.minY + 1;
+    const irisW = ib.maxX - ib.minX + 1;
+    const irisH = ib.maxY - ib.minY + 1;
+
+    const hlMainPng = createEmpty(W, H);
+    const hlSubPng = createEmpty(W, H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        if (hlAll.data[i + 3] === 0) continue;
+        const dst = y <= eyeCy + sclH * 0.12 ? hlMainPng : hlSubPng;
+        dst.data[i] = hlAll.data[i];
+        dst.data[i + 1] = hlAll.data[i + 1];
+        dst.data[i + 2] = hlAll.data[i + 2];
+        dst.data[i + 3] = hlAll.data[i + 3];
+      }
+    }
+    if (!alphaBounds(hlSubPng, 4)) {
+      const rx = Math.max(2, irisW * 0.06), ry = Math.max(2, irisH * 0.05);
+      const hx = irisCx + irisW * 0.16, hy = irisCy + irisH * 0.22;
+      for (let y = Math.floor(hy - ry - 1); y <= Math.ceil(hy + ry + 1); y++) {
+        for (let x = Math.floor(hx - rx - 1); x <= Math.ceil(hx + rx + 1); x++) {
+          const d = Math.hypot((x - hx) / rx, (y - hy) / ry);
+          if (d > 1) continue;
+          const i = (clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)) * 4;
+          hlSubPng.data[i] = 255; hlSubPng.data[i + 1] = 250; hlSubPng.data[i + 2] = 248;
+          hlSubPng.data[i + 3] = Math.round(90 * (1 - d));
+        }
+      }
+    }
+
+    const starryPng = createEmpty(W, H);
+    const sr = Math.max(8, irisW * 0.28);
+    for (let y = Math.floor(irisCy - sr); y <= Math.ceil(irisCy + sr); y++) {
+      for (let x = Math.floor(irisCx - sr); x <= Math.ceil(irisCx + sr); x++) {
+        const star = Math.pow(Math.abs(x - irisCx) / sr, 0.55) + Math.pow(Math.abs(y - irisCy) / sr, 0.55);
+        if (star > 1) continue;
+        const i = (clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)) * 4;
+        starryPng.data[i] = 255; starryPng.data[i + 1] = 248; starryPng.data[i + 2] = 230;
+        starryPng.data[i + 3] = Math.round(clamp((1 - star) * 2.2, 0, 1) * 235);
+      }
+    }
+
+    let closedPng = closed ? sideMask(closed, isLeft, 6) : createEmpty(W, H);
+    if (!alphaBounds(closedPng, 4)) {
+      const halfW = sclW * 0.52;
+      const thick = Math.max(2, sclH * 0.06);
+      for (let x = Math.round(eyeCx - halfW); x <= Math.round(eyeCx + halfW); x++) {
+        const t = (x - eyeCx) / halfW;
+        const cy = eyeCy + sclH * 0.08 - (1 - t * t) * (sclH * 0.14);
+        for (let dy = -Math.ceil(thick); dy <= Math.ceil(thick); dy++) {
+          const y = Math.round(cy + dy);
+          if (y < 0 || y >= H || x < 0 || x >= W) continue;
+          const a = Math.round(255 * clamp(1 - Math.abs(dy) / (thick + 0.5), 0, 1) * clamp(1 - Math.abs(t) * 0.3, 0, 1));
+          const i = (y * W + x) * 4;
+          closedPng.data[i] = 36; closedPng.data[i + 1] = 30; closedPng.data[i + 2] = 32;
+          closedPng.data[i + 3] = Math.max(closedPng.data[i + 3], a);
+        }
+      }
+    }
+
+    return {
+      scleraPng,
+      irisPng,
+      hlMainPng,
+      hlSubPng,
+      lashesUpperPng,
+      lashesLowerPng,
+      closedPng,
+      starryPng,
+      browPng,
+      center: [Number(eyeCx.toFixed(2)), Number(eyeCy.toFixed(2))],
+      irisCenter: [Number(irisCx.toFixed(2)), Number(irisCy.toFixed(2))],
+      scleraSize: [sclW, sclH],
+      irisSize: [irisW, irisH],
+    };
+  };
+
+  return { eyeR: buildSide(false), eyeL: buildSide(true) };
+}
