@@ -379,28 +379,6 @@
       "opacity": 1
     },
     {
-      "id": "nose",
-      "name": "Nose (+2.5D Parallax)",
-      "nameZh": "鼻尖（高景深视差）",
-      "group": "face",
-      "zIndex": 16,
-      "pivot": [
-        0.4988425925925926,
-        0.2638888888888889
-      ],
-      "meshCols": 2,
-      "meshRows": 2,
-      "src": "./model/parts/nose.png",
-      "bounds": {
-        "x": 424,
-        "y": 297,
-        "w": 15,
-        "h": 21
-      },
-      "visible": true,
-      "opacity": 1
-    },
-    {
       "id": "eye_R_sclera",
       "name": "Right Sclera (Mask)",
       "nameZh": "右眼眼白（蒙版）",

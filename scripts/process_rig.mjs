@@ -112,36 +112,6 @@ function cropAndSave(png, outName, pad = 8) {
 }
 
 /**
- * Extracts crisp nose dot + tiny highlight from original faceClean (so earless face stays spotless)
- */
-function extractNose(faceClean) {
-  const W = faceClean.width, H = faceClean.height;
-  const nose = createEmpty(W, H);
-  let sr = 0, sg = 0, sb = 0, sc = 0;
-  for (let y = 298; y <= 310; y++) {
-    for (const x of [419, 420, 421, 441, 442, 443]) {
-      const i = (y * W + x) * 4;
-      sr += faceClean.data[i]; sg += faceClean.data[i + 1]; sb += faceClean.data[i + 2]; sc++;
-    }
-  }
-  const skinR = sr / sc, skinG = sg / sc, skinB = sb / sc;
-  for (let y = 296; y <= 314; y++) {
-    for (let x = 425; x <= 438; x++) {
-      const i = (y * W + x) * 4;
-      const r = faceClean.data[i], g = faceClean.data[i + 1], b = faceClean.data[i + 2];
-      const diff = Math.abs(r - skinR) + Math.abs(g - skinG) + Math.abs(b - skinB);
-      if (diff > 14) {
-        nose.data[i] = r;
-        nose.data[i + 1] = g;
-        nose.data[i + 2] = b;
-        nose.data[i + 3] = Math.min(255, Math.round((diff - 10) * 5.2));
-      }
-    }
-  }
-  return nose;
-}
-
-/**
  * Commercial 7-Layer "Eye Jelly" Separation per eye
  */
 function splitCommercialEye(featuresPng, xMin, xMax, yMin, yMax) {
@@ -390,7 +360,6 @@ const master = loadPngAbs(path.join(SRC_DIR, 'langcore_live2d_front_model_179678
 const backHair = loadPngAbs(path.join(SRC_DIR, 'part_back_hair_1796781983846.png'));
 const armsSleeves = loadPngAbs(path.join(SRC_DIR, 'part_arms_sleeves_v2_1796783110666.png'));
 const frontHairFull = loadPngAbs(path.join(SRC_DIR, 'part_front_hair_v3_1796782065067.png'));
-const faceCleanOld = loadPngAbs(path.join(SRC_DIR, 'part_face_clean_1796781999118.png'));
 const catEars = loadPngAbs(path.join(SRC_DIR, 'part_cat_ears_1796781977883.png'));
 const featuresNeutral = loadPngAbs(path.join(SRC_DIR, 'part_features_neutral_1796781972904.png'));
 const exprAlt = loadPngAbs(path.join(SRC_DIR, 'part_expr_alt_1796781987800.png'));
@@ -432,8 +401,7 @@ const starryL = copyRegion(eyesStarry, (x) => x >= MID_X);
 const browR = copyRegion(featuresNeutral, (x, y) => y >= 215 && y <= 244 && x < MID_X);
 const browL = copyRegion(featuresNeutral, (x, y) => y >= 215 && y <= 244 && x >= MID_X);
 
-// Extract nose, neck shadow, ahoge, 7-layer Eye Jelly, 6-layer AIUEO/VBridger Mouth
-const nose = extractNose(faceCleanOld);
+// Extract neck shadow, ahoge, 7-layer Eye Jelly, 6-layer AIUEO/VBridger Mouth
 const neckShadow = buildNeckShadow(bodyInner);
 const ahoge = splitAhoge(frontHairFull);
 const eyeR = splitCommercialEye(featuresNeutral, 330, MID_X - 1, 245, 305);
@@ -461,7 +429,6 @@ const saved = {
   ear_R: cropAndSave(earR, 'ear_R', 6),
   ear_L: cropAndSave(earL, 'ear_L', 6),
   face_base: cropAndSave(faceEarless, 'face_base', 10),
-  nose: cropAndSave(nose, 'nose', 4),
   eye_R_sclera: cropAndSave(eyeR.scleraPng, 'eye_R_sclera', 6),
   eye_L_sclera: cropAndSave(eyeL.scleraPng, 'eye_L_sclera', 6),
   eye_R_iris: cropAndSave(eyeR.irisPng, 'eye_R_iris', 6),
@@ -519,7 +486,6 @@ const parts = [
   { id: 'ear_R', name: 'Right Ear (NB3 Rear)', nameZh: '右耳（反视差景深）', group: 'head', zIndex: 13, pivot: [345 / W, 296 / H], meshCols: 4, meshRows: 4, ...saved.ear_R },
   { id: 'ear_L', name: 'Left Ear (NB3 Rear)', nameZh: '左耳（反视差景深）', group: 'head', zIndex: 14, pivot: [519 / W, 296 / H], meshCols: 4, meshRows: 4, ...saved.ear_L },
   { id: 'face_base', name: 'Earless Face (4x4 Bezier)', nameZh: '无耳脸部底模（四阶贝塞尔）', group: 'head', zIndex: 15, pivot: headPivot, meshCols: 14, meshRows: 14, ...saved.face_base },
-  { id: 'nose', name: 'Nose (+2.5D Parallax)', nameZh: '鼻尖（高景深视差）', group: 'face', zIndex: 16, pivot: [431 / W, 304 / H], meshCols: 2, meshRows: 2, ...saved.nose },
 
   // Commercial 8-Layer Eye Jelly + Starry Sparkles per Eye
   { id: 'eye_R_sclera', name: 'Right Sclera (Mask)', nameZh: '右眼眼白（蒙版）', group: 'face', zIndex: 17, pivot: eyeR.center, meshCols: 8, meshRows: 4, ...saved.eye_R_sclera },
@@ -580,7 +546,7 @@ const manifest = {
 fs.writeFileSync(path.join(OUT_MODEL_DIR, 'rig.json'), JSON.stringify(manifest, null, 2));
 console.log(`Saved ${parts.length} TRUE Nano Banana 3 commercial Live2D parts and rig.json!`);
 
-// Verification composite: Left = Neutral 47-part assembly; Right = Starry Eyes + Pout O Mouth + Arms/Skirt/Straps shifted!
+// Verification composite: Left = Neutral 46-part assembly; Right = Starry Eyes + Pout O Mouth + Arms/Skirt/Straps shifted!
 const comp = createEmpty(W * 2, H);
 for (let i = 0; i < comp.data.length; i += 4) {
   comp.data[i] = 16; comp.data[i + 1] = 22; comp.data[i + 2] = 38; comp.data[i + 3] = 255;
@@ -589,7 +555,7 @@ for (let i = 0; i < comp.data.length; i += 4) {
 const neutralIds = [
   'back_hair', 'ribbon_R', 'arm_R', 'arm_L', 'body_inner', 'neck_shadow',
   'skirt_pleated', 'jacket_torso', 'strap_R', 'strap_L', 'hip_pouch_ribbon_L',
-  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', 'face_base', 'nose',
+  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', 'face_base',
   'eye_R_sclera', 'eye_L_sclera', 'eye_R_iris', 'eye_L_iris',
   'eye_R_highlight_sub', 'eye_L_highlight_sub', 'eye_R_highlight_main', 'eye_L_highlight_main',
   'eye_R_lashes_lower', 'eye_L_lashes_lower', 'eye_R_lashes_upper', 'eye_L_lashes_upper',
@@ -606,7 +572,7 @@ for (const id of neutralIds) {
 const starIds = [
   'back_hair', 'ribbon_R', 'arm_R', 'arm_L', 'body_inner', 'neck_shadow',
   'skirt_pleated', 'jacket_torso', 'strap_R', 'strap_L', 'hip_pouch_ribbon_L',
-  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', 'face_base', 'nose',
+  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', 'face_base',
   'eye_R_sclera', 'eye_L_sclera', 'eye_R_iris', 'eye_L_iris',
   'eye_R_starry', 'eye_L_starry',
   'eye_R_lashes_lower', 'eye_L_lashes_lower', 'eye_R_lashes_upper', 'eye_L_lashes_upper',
@@ -627,4 +593,4 @@ for (const id of starIds) {
 }
 
 fs.writeFileSync(path.join(SCRATCH_DIR, 'verify_commercial_v3.png'), PNG.sync.write(comp));
-console.log('Wrote 47-part verification composite to scratch/verify_commercial_v3.png');
+console.log('Wrote 46-part verification composite to scratch/verify_commercial_v3.png');

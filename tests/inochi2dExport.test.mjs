@@ -71,7 +71,8 @@ test('buildInochi2DPuppet converts public/model/rig.json into valid v0.8.7 puppe
   assert.deepEqual(Object.keys(puppet).sort(), ['automation', 'meta', 'nodes', 'param', 'physics']);
 
   const parts = collectParts(puppet.nodes);
-  assert.equal(parts.length, 47);
+  assert.equal(parts.length, 46);
+  assert.ok(!parts.some((part) => part.name === 'nose'));
 
   const uuidSet = new Set(parts.map((p) => p.uuid));
   assert.equal(uuidSet.size, parts.length);
