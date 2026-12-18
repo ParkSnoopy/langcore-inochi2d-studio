@@ -41,6 +41,13 @@ Initialize WebGL2 with `{ alpha: true, antialias: true, stencil: true, premultip
 1. **Bust auto-estimation**: `resolveRigBust()` in `src/characters/parseRig.ts` estimates a default chest deform field whenever `bust` is omitted from `rig.json`. Set `"bust": false` explicitly for petite, flat-chested, male, or loose-uniform characters.
 2. **Back-collar neck seam**: For V-neck or sailor uniforms with a visible back-collar lining, keeping the lining on `jacket_torso` (`zIndex 7`) draws it in front of the bare neck (`body_inner`, `zIndex 4`). Split that inner back-collar region into `collar_back` placed behind `body_inner` so the extended neck sits naturally inside the collar.
 
+### Pitfall E: A turn exposes the background at the temple or makes the face bulge
+
+- For basic turns, keep `faceTurn.chinHeight` calibrated to the eye-to-chin distance in eye spans. Check `capabilities.head9Axis` after parsing: part-level `angleOpacity` or `zShiftByAngleX` can enable it even without a root grid.
+- Correct gaps in the rig, not the tracking input. Check the overlap beneath the fringe and side locks at both temples and watch the far eye. Keep the full test angles so smaller movements do not hide separation.
+- Compare full-range sweeps using each pack's `render` settings and identical timing. Check the neutral pixels, signed triangle areas and relative motion at the same rest point on the fringe and side hair. Anchor distance is not the width of a visible gap.
+- Inspect the rendered video through reversals, blinks and diagonal turns. If video analysis samples once per second, inspect consecutive source frames around suspected jumps without interpolation. After installing the pack, verify the real Studio without asset overrides and compare served textures with the build.
+
 ## 4. Authentic Anime Rendering Conventions (anime visual harmony)
 Real anime & commercial VTuber models intentionally break strict 3D occlusion to keep expressions readable through bangs:
 1. **Translucent Brows Over Bangs**: After drawing `hair_bangs`, draw a second pass of `brow_L` and `brow_R` on top of bangs at **`alpha = 0.68`** so raised/furrowed brows always read cleanly.
