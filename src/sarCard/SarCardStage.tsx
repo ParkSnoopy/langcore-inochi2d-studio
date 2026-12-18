@@ -137,8 +137,6 @@ export interface SarCardStageProps {
   openItemId?: string;
   /** Read-only items from packages loaded with ?pkg= (langcore.json `sarCards`). */
   remoteItems?: readonly SarItem[];
-  /** Mirrors Studio's Params -> Head 9-axis head deformation toggle. */
-  head9AxisEnabled?: boolean;
 }
 
 const NO_REMOTE: readonly SarItem[] = [];
@@ -147,7 +145,6 @@ export const SarCardStage = memo(function SarCardStage({
   onClose,
   openItemId,
   remoteItems = NO_REMOTE,
-  head9AxisEnabled = true,
 }: SarCardStageProps) {
   const { locale } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -201,8 +198,6 @@ export const SarCardStage = memo(function SarCardStage({
   effectRef.current = { data: effect.data, palette };
   const playingRef = useRef(playing);
   playingRef.current = playing;
-  const head9AxisEnabledRef = useRef(head9AxisEnabled);
-  head9AxisEnabledRef.current = head9AxisEnabled;
   const busyRef = useRef(false);
   const videoRef = useRef(video);
   videoRef.current = video;
@@ -346,7 +341,6 @@ export const SarCardStage = memo(function SarCardStage({
         manifest,
         city,
         body,
-        head9AxisEnabled: head9AxisEnabledRef.current,
       });
       const base = paletteOf(BUILTIN_EFFECTS[0]);
       const sar = createSarRenderer(canvas, {
@@ -419,9 +413,6 @@ export const SarCardStage = memo(function SarCardStage({
   faceFitRef.current = fd.fit;
   const faceTitleRef = useRef(fd.title);
   faceTitleRef.current = fd.title;
-  useEffect(() => {
-    layersRef.current?.setHead9AxisEnabled(head9AxisEnabled);
-  }, [head9AxisEnabled]);
   useEffect(() => {
     if (!ready) return;
     let stale = false;

@@ -41,7 +41,7 @@ Studio は Cubism SDK を使わず TypeScript + WebGL2 で動作します。
 
 ## 3. データ駆動 9 軸頭部（`head9Axis`）スキーマ（任意）
 
-`rig.json` でデータ駆動の 3×3 頭部ワープ格子、角度連動の不透明度フェード、ヨー角による描画順シフトを有効にできます。未設定のリグは標準の 3 軸パスで動き、**パラメータ → 頭部**の 9 軸トグルはキャラ切替後も設定を維持しつつ非対応リグでは 3 軸フォールバックを表示します。厳密なバリデーション規則は [`parseRig.ts`](../src/characters/parseRig.ts) と [`head9Axis.ts`](../src/engine/head9Axis.ts) を参照してください。
+`rig.json` でデータ駆動の 3×3 頭部ワープ格子、角度連動の不透明度フェード、ヨー角による描画順シフトを有効にできます。対応データは自動で適用され、未設定のリグは標準の 3 軸パスで動きます。厳密なバリデーション規則は [`parseRig.ts`](../src/characters/parseRig.ts) と [`head9Axis.ts`](../src/engine/head9Axis.ts) を参照してください。
 
 ### ルート `head9Axis`
 
@@ -55,7 +55,7 @@ Studio は Cubism SDK を使わず TypeScript + WebGL2 で動作します。
 
 ### パーツ単位の `angleOpacity` と `zShiftByAngleX`
 
-- `angleOpacity`：`{ x?: AxisRule, y?: AxisRule }`。各軸で `minOpacity`（既定 `0`）、`maxOpacity`（既定 `1`）、度数区間 `fadeInStart`/`fadeInEnd`、`fadeOutStart`/`fadeOutEnd`（目安 `[-30, 30]`）を指定します。9 軸オフ時は `(0°, 0°)` で評価されます。
+- `angleOpacity`：`{ x?: AxisRule, y?: AxisRule }`。各軸で `minOpacity`（既定 `0`）、`maxOpacity`（既定 `1`）、度数区間 `fadeInStart`/`fadeInEnd`、`fadeOutStart`/`fadeOutEnd`（目安 `[-30, 30]`）を指定します。
 - `zShiftByAngleX`：`{ neg?: number, pos?: number, threshold?: number }`（`threshold` 既定 `12°`、範囲 `[0, 30]`）。`ParamAngleX <= -threshold` / `>= +threshold` のとき `zIndex` に `neg` / `pos` を足し、3 軸モードでは元に戻します。
 
 ```json

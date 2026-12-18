@@ -60,7 +60,7 @@ import { HeadDirectionPad } from './HeadDirectionPad';
 import type { HeadAngles } from './headDirections';
 import { SpeechPanel, useSpeechDict } from './SpeechPanel';
 import { useI18n } from '../i18n/translations';
-import { Head9AxisToggle, LayerEditor, PhysicsEditor } from './StudioEditors';
+import { LayerEditor, PhysicsEditor } from './StudioEditors';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { BrandLink } from './BrandLinkWithGuide';
 import { WorkshopShelf } from './WorkshopShelf';
@@ -79,8 +79,6 @@ interface MobileStudioChromeProps {
   onSelectCharacter: (id: CharacterId) => void;
   characterLoading?: boolean;
   capabilities: RigCapabilities;
-  head9AxisEnabled: boolean;
-  onToggleHead9Axis: () => void;
   revealGroup?: ParamGroupId;
   characterProps: readonly CharacterPropSpec[];
   onToggleProp: (propId: string) => void;
@@ -177,8 +175,6 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
   onSelectCharacter,
   characterLoading = false,
   capabilities,
-  head9AxisEnabled,
-  onToggleHead9Axis,
   revealGroup,
   characterProps,
   onToggleProp,
@@ -953,13 +949,6 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
                 <div className="flex flex-col gap-0.5">
                   {paramGroup === 'head' && onChangeHead && (
                     <HeadDirectionPad x={params.ParamAngleX} y={params.ParamAngleY} onChange={onChangeHead} />
-                  )}
-                  {paramGroup === 'head' && (
-                    <Head9AxisToggle
-                      enabled={head9AxisEnabled}
-                      supported={capabilities.head9Axis}
-                      onToggle={onToggleHead9Axis}
-                    />
                   )}
                   {activeParams.map((def) => (
                     <StudioSlider

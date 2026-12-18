@@ -36,7 +36,7 @@
 
 ## 三、可选数据驱动头部九轴（`head9Axis`）Schema
 
-`rig.json` 支持可选的数据驱动 3×3 头部九轴网格变形、角度驱动透明度渐变与偏航动态层级切换。未声明相关字段的旧模型自动保持标准三轴程序化路径，「参数 → 头部」的九轴开关在切换角色时会保留用户偏好，并在旧模型上显示三轴自动回退提示。
+`rig.json` 支持可选的数据驱动 3×3 头部九轴网格变形、角度驱动透明度渐变与偏航动态层级切换。未声明相关字段的旧模型自动保持标准三轴程序化路径。
 
 ### 1. 根节点 `head9Axis`
 
@@ -50,7 +50,7 @@
 
 ### 2. 部件级 `angleOpacity` 与 `zShiftByAngleX`
 
-- `angleOpacity`：`{ x?: AxisRule, y?: AxisRule }`，每个轴向规则支持 `minOpacity`（默认 `0`）、`maxOpacity`（默认 `1`）以及度数区间 `fadeInStart`/`fadeInEnd`、`fadeOutStart`/`fadeOutEnd`（常用范围 `[-30, 30]`）。关闭九轴开关时会在中性姿态 `(0°, 0°)` 求值，防止侧脸阴影等覆盖层突兀显现。
+- `angleOpacity`：`{ x?: AxisRule, y?: AxisRule }`，每个轴向规则支持 `minOpacity`（默认 `0`）、`maxOpacity`（默认 `1`）以及度数区间 `fadeInStart`/`fadeInEnd`、`fadeOutStart`/`fadeOutEnd`（常用范围 `[-30, 30]`）。
 - `zShiftByAngleX`：`{ neg?: number, pos?: number, threshold?: number }`（`threshold` 默认 `12°`，范围 `[0, 30]`）。当 `ParamAngleX <= -threshold` 或 `>= +threshold` 时分别叠加 `neg` / `pos` 层级偏移，关闭九轴时恢复基础 `zIndex`。
 
 ```json

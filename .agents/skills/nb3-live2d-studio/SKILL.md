@@ -46,6 +46,8 @@ Apply this to both sides of an overlap: generate the shirt beneath the arm and t
 
 **Never draw missing art in code.** Use code for extraction, registration, rigging and QA, not invented contours, gradients, mirrored fills or masks that conceal missing artwork. Edit only the defective part. If the result still fails, keep the last good artwork and report the gap. Do not replace an approved face or outfit to fix one detail.
 
+**Check head motion from rig data.** Studio automatically uses authored nine-axis data where present, otherwise procedural three-axis motion. Verify neutral and extreme angles in live rendering and export sampling; do not rely on a manual mode switch.
+
 **Register optional features in rest space.** Supply `scratch/nb3_v3/nb3_nose.png` only over a nose-free face on the master canvas. Compare both inner iris margins, then test full gaze travel in every direction. `render.eyeGaze.ellipseOriginX` mirrors the screen-right rest offset for the other eye. Tune `faceTurn.layerParallax` in `[0, 1]` if facial layers drift apart during turns.
 
 **Check hanging arms in motion.** Set `armJoints.elbow` and optionally `armJoints.wrist` in canvas pixels below their parent, inside the part. Omit the wrist for a rigid held object. Check direction reversals, settling, shoulder gaps, mesh inversions and grip stability against the neutral pose.

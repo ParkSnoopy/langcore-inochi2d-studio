@@ -41,7 +41,7 @@ For a quick review, compare the neutral pose with turns in both directions. Blin
 
 ## 3. Optional data-driven 9-axis head schema
 
-A `rig.json` manifest can opt into data-driven 3×3 head warp grids, angle-driven opacity ramps, and yaw-driven draw-order shifts. Legacy rigs that omit these fields stay on the standard 3-axis procedural path; the **Params → Head** 9-axis toggle retains the user's preference across character switches and displays a 3-axis fallback hint when the active rig lacks 9-axis data.
+A `rig.json` manifest can opt into data-driven 3×3 head warp grids, angle-driven opacity ramps, and yaw-driven draw-order shifts. The renderer applies these fields automatically. Legacy rigs that omit them stay on the standard 3-axis procedural path.
 
 ### Root `head9Axis` object
 
@@ -55,7 +55,7 @@ A `rig.json` manifest can opt into data-driven 3×3 head warp grids, angle-drive
 
 ### Per-part `angleOpacity` and `zShiftByAngleX`
 
-- `angleOpacity`: `{ x?: AxisRule, y?: AxisRule }`, where each axis rule accepts `minOpacity` (default `0`), `maxOpacity` (default `1`), `fadeInStart`/`fadeInEnd`, and `fadeOutStart`/`fadeOutEnd` in degrees (typically within `[-30, 30]`). When 9-axis is toggled off, `angleOpacity` evaluates at neutral `(0°, 0°)` so profile overlays stay hidden.
+- `angleOpacity`: `{ x?: AxisRule, y?: AxisRule }`, where each axis rule accepts `minOpacity` (default `0`), `maxOpacity` (default `1`), `fadeInStart`/`fadeInEnd`, and `fadeOutStart`/`fadeOutEnd` in degrees (typically within `[-30, 30]`).
 - `zShiftByAngleX`: `{ neg?: number, pos?: number, threshold?: number }` (`threshold` defaults to `12` in `[0, 30]`). Offsets draw-order `zIndex` by `neg` when `ParamAngleX <= -threshold` and by `pos` when `ParamAngleX >= +threshold`, reverting to base `zIndex` in 3-axis mode.
 
 ```json

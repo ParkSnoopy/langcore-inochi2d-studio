@@ -30,7 +30,7 @@ For a character whose `rig.json` has `faceTurn`, **every vertex** of the head is
   - the features sit in front, the nose `0.12` and the lips `0.07` ahead of the eyes;
   - the cheeks fall back toward the outline;
   - the crown blends into a shell.
-- A turn rotates around the skull, 0.66 rad at full `ParamAngleX` (scaled by `head9Axis.parallaxScale` when a rig also has bound nine-axis grids and that mode is on). A pitch lifts and foreshortens by height.
+- A turn rotates around the skull, 0.66 rad at full `ParamAngleX` (scaled by `head9Axis.parallaxScale` when a rig also has bound nine-axis grids). A pitch lifts and foreshortens by height.
 - Painted features foreshorten as a whole, so the far eye drops to about half its width; only the face outline keeps its volume at the rim.
 - Code: `SkullSurface.offset()`.
 

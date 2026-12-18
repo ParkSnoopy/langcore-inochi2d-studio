@@ -112,17 +112,6 @@ function smoothstep01(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/**
- * Runtime activation check: 9-axis only runs when BOTH the Studio toggle is enabled (default true)
- * and the loaded rig actually declares 9-axis data. Legacy rigs strictly fall back to 3-axis.
- */
-export function isHead9AxisActive(
-  enabled: boolean | undefined,
-  capabilities: { readonly head9Axis: boolean } | null | undefined
-): boolean {
-  return (enabled ?? true) && Boolean(capabilities?.head9Axis);
-}
-
 /** Computes the tight union rectangle across a set of bound part rectangles, or null if empty/degenerate. */
 export function computeHead9AxisBounds(rects: readonly Head9AxisRect[]): Head9AxisRect | null {
   let minX = Infinity;
@@ -237,7 +226,7 @@ function evaluateAxisOpacity(rule: AngleOpacityAxisRule, angleDeg: number): numb
 
 /**
  * Evaluates a part's angle-driven opacity multiplier in [0, 1].
- * When `active9Axis` is false (toggle OFF), evaluates at neutral (0°, 0°) so profile-only
+ * When `active9Axis` is false, evaluates at neutral (0°, 0°) so profile-only
  * shading overlays stay cleanly hidden instead of popping onto the neutral face at 100% alpha.
  */
 export function evaluateAngleOpacity(

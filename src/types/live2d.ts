@@ -327,8 +327,6 @@ export interface RenderOptions {
   showMeshWireframe: boolean;
   showPivots: boolean;
   showBounds: boolean;
-  /** Enables opt-in 9-axis head deformation when supported by the loaded rig (defaults to true; falls back to 3-axis on legacy rigs). */
-  head9AxisEnabled?: boolean;
   backgroundStyle: 'studio' | 'transparent' | 'dark' | 'chroma' | 'image' | 'md3';
   backgroundImageUrl?: string | null;
   /** Which MD3 baseline backdrop the 'md3' style shows (an id from src/stage/md3Backdrops.ts). */

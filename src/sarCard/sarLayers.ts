@@ -137,8 +137,6 @@ export interface SarLayers {
   setFace(face: LoadedFace): void;
   /** Moves / scales a static character without rebuilding the frame. */
   setFit(fit: SarFit): void;
-  /** Updates whether 9-axis head deformation is enabled for the live head renderer. */
-  setHead9AxisEnabled(enabled: boolean): void;
 }
 
 export interface LoadedFace {
@@ -157,7 +155,6 @@ export function createSarLayers(opts: {
   manifest: RigManifest;
   city: HTMLImageElement | null;
   body: HTMLImageElement | null;
-  head9AxisEnabled?: boolean;
 }): SarLayers {
   const { renderer: r, actor, manifest, city, body } = opts;
   const vis = (front: boolean) =>
@@ -281,7 +278,6 @@ export function createSarLayers(opts: {
     showMeshWireframe: false,
     showPivots: false,
     showBounds: false,
-    head9AxisEnabled: opts.head9AxisEnabled ?? true,
     backgroundStyle: 'transparent',
   };
 
@@ -494,9 +490,6 @@ export function createSarLayers(opts: {
       if (!still) return;
       still = { img: still.img, fit };
       stillDirty = true;
-    },
-    setHead9AxisEnabled(enabled: boolean) {
-      opt.head9AxisEnabled = enabled;
     },
     faceBox() {
       // Off the card: a workshop character has no known face to keep clear of the lamination.

@@ -29,7 +29,6 @@ export interface PetSyncState {
   partStates: PetPartStateMap;
   exprPartOverrides?: Record<string, boolean>;
   manualParams: ParamValues;
-  head9AxisEnabled?: boolean;
   /** Initial handoff flags sent on /api/pet/open; omitted on ongoing state:sync updates */
   webcamEnabled?: boolean;
   audioLipSyncEnabled?: boolean;

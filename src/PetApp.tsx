@@ -63,7 +63,6 @@ const PET_RENDER_OPTIONS: RenderOptions = {
   showMeshWireframe: false,
   showPivots: false,
   showBounds: false,
-  head9AxisEnabled: true,
   backgroundStyle: 'transparent',
   zoom: 1.06,
   panX: 0,
@@ -497,9 +496,6 @@ export function PetApp() {
       }
       if (state.manualParams) {
         targetParamsRef.current = { ...createDefaultParams(), ...state.manualParams };
-      }
-      if (typeof state.head9AxisEnabled === 'boolean') {
-        petRenderOptionsRef.current.head9AxisEnabled = state.head9AxisEnabled;
       }
       // Only honor explicit handoff booleans (initial boot/reconnect); runtime toggles use tracking:command
       if (typeof state.webcamEnabled === 'boolean') {

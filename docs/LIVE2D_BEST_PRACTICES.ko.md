@@ -41,7 +41,7 @@ Studio는 Cubism SDK 없이 TypeScript + WebGL2로 동작합니다.
 
 ## 3. 선택형 데이터 기반 9축 머리 (`head9Axis`) 스키마
 
-`rig.json`에서 데이터 기반 3×3 머리 변형 그리드, 각도 연동 불투명도 페이드, 요(yaw) 각도 기반 그리기 순서 이동을 켤 수 있습니다. 필드가 없는 리그는 기본 3축 경로를 유지하며, **파라미터 → 머리**의 9축 토글은 캐릭터 전환 시 설정을 유지하되 미지원 리그에서는 3축 폴백 안내를 띄웁니다. 상세 검증 규칙은 [`parseRig.ts`](../src/characters/parseRig.ts)와 [`head9Axis.ts`](../src/engine/head9Axis.ts)를 참고하세요.
+`rig.json`에서 데이터 기반 3×3 머리 변형 그리드, 각도 연동 불투명도 페이드, 요(yaw) 각도 기반 그리기 순서 이동을 켤 수 있습니다. 리그에 9축 데이터가 있으면 자동으로 적용하고, 없으면 기본 3축 방식을 사용합니다. 상세 검증 규칙은 [`parseRig.ts`](../src/characters/parseRig.ts)와 [`head9Axis.ts`](../src/engine/head9Axis.ts)를 참고하세요.
 
 ### 루트 `head9Axis`
 
@@ -55,7 +55,7 @@ Studio는 Cubism SDK 없이 TypeScript + WebGL2로 동작합니다.
 
 ### 파츠별 `angleOpacity`와 `zShiftByAngleX`
 
-- `angleOpacity`: `{ x?: AxisRule, y?: AxisRule }`. 각 축에서 `minOpacity`(기본 `0`), `maxOpacity`(기본 `1`), 도(degree) 구간 `fadeInStart`/`fadeInEnd`, `fadeOutStart`/`fadeOutEnd`(일반 범위 `[-30, 30]`)를 지정합니다. 9축이 꺼지면 `(0°, 0°)`에서 평가됩니다.
+- `angleOpacity`: `{ x?: AxisRule, y?: AxisRule }`. 각 축에서 `minOpacity`(기본 `0`), `maxOpacity`(기본 `1`), 도(degree) 구간 `fadeInStart`/`fadeInEnd`, `fadeOutStart`/`fadeOutEnd`(일반 범위 `[-30, 30]`)를 지정합니다.
 - `zShiftByAngleX`: `{ neg?: number, pos?: number, threshold?: number }` (`threshold` 기본 `12°`, 범위 `[0, 30]`). `ParamAngleX <= -threshold` / `>= +threshold`일 때 `zIndex`에 `neg` / `pos`를 더하며, 3축 모드에서는 원래 `zIndex`로 돌아갑니다.
 
 ```json

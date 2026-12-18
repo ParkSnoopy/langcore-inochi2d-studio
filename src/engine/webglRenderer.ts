@@ -69,7 +69,6 @@ import {
   computeHead9AxisBounds,
   evaluateAngleOpacity,
   interpolateHead9AxisGridInto,
-  isHead9AxisActive,
   sortDrawOrderInPlace,
   type Head9AxisGridSet,
   type Head9AxisGroupId,
@@ -1451,7 +1450,6 @@ export class Live2DWebGLRenderer {
   private tmpY = 0;
   private lastParams = new Float32Array(PARAM_KEYS.length);
   private lastParamsValid = false;
-  private lastHead9AxisActive = false;
   private drawOrderAngleX = NaN;
   private hitPixel = new Uint8Array(4);
 
@@ -1634,7 +1632,6 @@ export class Live2DWebGLRenderer {
     this.drawOrderBangsParts = [];
     this.drawOrderZScratch = new Float64Array(0);
     this.drawOrderBangsZScratch = new Float64Array(0);
-    this.lastHead9AxisActive = false;
     this.drawOrderAngleX = NaN;
     this.mouthCavityParts = [];
     this.mouthTongueParts = [];
@@ -1807,7 +1804,6 @@ export class Live2DWebGLRenderer {
           p.role === PartRole.PROP_SHOULDER)
     );
     this.lastParamsValid = false;
-    this.lastHead9AxisActive = false;
     this.drawOrderAngleX = NaN;
     this.resetGlStateCache();
   }
@@ -4639,13 +4635,9 @@ export class Live2DWebGLRenderer {
     this.setBlend(true, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     const timeSec = performance.now() / 1000;
-    const active9Axis = isHead9AxisActive(options.head9AxisEnabled, manifest.capabilities);
-    const head9AxisChanged = active9Axis !== this.lastHead9AxisActive;
-    if (head9AxisChanged) {
-      this.lastHead9AxisActive = active9Axis;
-    }
+    const active9Axis = manifest.capabilities.head9Axis;
     const armsMoving = this.advanceArms(params, timeSec);
-    const frameChanged = this.shouldDeformFrame(params) || head9AxisChanged || armsMoving;
+    const frameChanged = this.shouldDeformFrame(params) || armsMoving;
 
     let anyDirty = frameChanged;
     if (!anyDirty) {
@@ -4674,7 +4666,7 @@ export class Live2DWebGLRenderer {
     let activeBangsList = this.allBangsParts;
     if (active9Axis && this.hasDynamicZShift) {
       const safeAngleX = Number.isFinite(params.ParamAngleX) ? params.ParamAngleX : 0;
-      if (head9AxisChanged || safeAngleX !== this.drawOrderAngleX) {
+      if (safeAngleX !== this.drawOrderAngleX) {
         sortDrawOrderInPlace(
           this.parts,
           this.drawOrderParts,
@@ -4703,8 +4695,6 @@ export class Live2DWebGLRenderer {
       if (this.hasBangsZShift) {
         activeBangsList = this.drawOrderBangsParts;
       }
-    } else if (head9AxisChanged) {
-      this.drawOrderAngleX = NaN;
     }
     const tonguePlan = resolveTonguePassPlanInto(
       this.mouthCavityParts,
@@ -4949,13 +4939,10 @@ export class Live2DWebGLRenderer {
     return this.canvas.toDataURL('image/png');
   }
 
-  public samplePose(
-    params: ParamValues,
-    head9AxisEnabled?: boolean
-  ): Map<string, { positions: Float32Array; opacity: number; uvs: Float32Array; cols: number; rows: number }> {
+  public samplePose(params: ParamValues): Map<string, { positions: Float32Array; opacity: number; uvs: Float32Array; cols: number; rows: number }> {
     const out = new Map<string, { positions: Float32Array; opacity: number; uvs: Float32Array; cols: number; rows: number }>();
     if (!this.manifest || !this.anchors || this.parts.length === 0) return out;
-    const active9Axis = isHead9AxisActive(head9AxisEnabled ?? this.lastHead9AxisActive, this.manifest.capabilities);
+    const active9Axis = this.manifest.capabilities.head9Axis;
     this.prepareFrameKinematics(params, this.manifest, this.anchors, 0, active9Axis);
     for (let i = 0; i < this.parts.length; i++) {
       this.deformPart(this.parts[i], params, this.anchors);
@@ -5013,7 +5000,6 @@ export class Live2DWebGLRenderer {
     this.drawOrderBangsParts = [];
     this.drawOrderZScratch = new Float64Array(0);
     this.drawOrderBangsZScratch = new Float64Array(0);
-    this.lastHead9AxisActive = false;
     this.drawOrderAngleX = NaN;
     this.mouthCavityParts = [];
     this.mouthTongueParts = [];

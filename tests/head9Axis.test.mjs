@@ -8,7 +8,6 @@ import {
   computeHead9AxisBounds,
   evaluateAngleOpacity,
   interpolateHead9AxisGridInto,
-  isHead9AxisActive,
   sortDrawOrderInPlace,
 } from '../src/engine/head9Axis.ts';
 import {
@@ -18,8 +17,6 @@ import {
   isHeadAttachedRole,
 } from '../src/engine/partRole.ts';
 import { computeBangsShadowOpacity } from '../src/engine/bangsPassPlan.ts';
-import { resolveHead9AxisStatus } from '../src/components/studioPanelModel.ts';
-import { applyActorView } from '../src/stage/castCore.ts';
 import { augmentRigManifest, isUserAccessoryPartId } from '../src/accessories/userAccessories.ts';
 
 function grid16(value) {
@@ -555,32 +552,6 @@ test('computeHead9AxisBounds computes tight union across bound parts only', () =
   });
 });
 
-test('isHead9AxisActive and resolveHead9AxisStatus retain preference across supported -> legacy -> supported switches', () => {
-  const supported = { head9Axis: true };
-  const legacy = { head9Axis: false };
-
-  // Enabled preference stays true across supported -> legacy -> supported rig switches
-  let userPreference = true;
-  assert.equal(resolveHead9AxisStatus(userPreference, supported.head9Axis), 'active');
-  assert.equal(isHead9AxisActive(userPreference, supported), true);
-
-  assert.equal(resolveHead9AxisStatus(userPreference, legacy.head9Axis), 'fallback');
-  assert.equal(isHead9AxisActive(userPreference, legacy), false);
-
-  assert.equal(resolveHead9AxisStatus(userPreference, supported.head9Axis), 'active');
-  assert.equal(isHead9AxisActive(userPreference, supported), true);
-
-  // Disabled preference stays off on both supported and legacy rigs
-  userPreference = false;
-  assert.equal(resolveHead9AxisStatus(userPreference, supported.head9Axis), 'off');
-  assert.equal(resolveHead9AxisStatus(userPreference, legacy.head9Axis), 'off');
-  assert.equal(isHead9AxisActive(userPreference, supported), false);
-  assert.equal(isHead9AxisActive(userPreference, legacy), false);
-
-  assert.equal(isHead9AxisActive(undefined, supported), true);
-  assert.equal(isHead9AxisActive(undefined, legacy), false);
-});
-
 test('computeBangsShadowOpacity scales forehead cast shadow by bangs liveOpacity including angleOpacity fade', () => {
   const bangsFade = { y: { minOpacity: 0.5, maxOpacity: 1, fadeInStart: -30, fadeInEnd: 30 } };
   const shadowAlpha = 0.2;
@@ -701,7 +672,7 @@ test('evaluateAngleOpacity computes smooth angle-driven ramps on X, Y, and combi
   assert.equal(evaluateAngleOpacity(rightProfile, Number.NaN, 0), 0);
   assert.equal(evaluateAngleOpacity(frontWindow, Number.POSITIVE_INFINITY, Number.NaN), 1);
 
-  // When 9-axis is toggled OFF, angleOpacity freezes cleanly at neutral (0, 0) instead of popping in
+  // Without 9-axis data, angleOpacity freezes cleanly at neutral (0, 0) instead of popping in
   assert.equal(evaluateAngleOpacity(rightProfile, 30, 0, false), 0);
   assert.equal(evaluateAngleOpacity(frontWindow, 30, 0, false), 1);
   assert.ok(Math.abs(evaluateAngleOpacity(chinShadow, 0, -30, false) - 0.15) < 1e-6);
@@ -768,22 +739,6 @@ test('sortDrawOrderInPlace swaps far-side parts dynamically on yaw and reverts c
     true
   );
   assert.deepEqual(tieOut.map((p) => p.id), ['face_base', 'ear_R']);
-});
-
-test('applyActorView preserves head9AxisEnabled across multi-actor cast views', () => {
-  const base = {
-    showMeshWireframe: false,
-    showPivots: false,
-    showBounds: false,
-    head9AxisEnabled: false,
-    backgroundStyle: 'studio',
-    zoom: 1,
-    panX: 0,
-    panY: 0,
-  };
-  const out = { ...base, head9AxisEnabled: true };
-  applyActorView(base, { offsetX: 0.2, offsetY: 0, scale: 0.9, mirror: false, linked: true }, out);
-  assert.equal(out.head9AxisEnabled, false);
 });
 
 test('augmentRigManifest preserves head9Axis capabilities and tags user head accessories cleanly', () => {
