@@ -1,3 +1,4 @@
+import { QQLogoIcon, DiscordLogoIcon, DISCORD_URL } from './BrandLinkWithGuide';
 import { SAR_CARD_COPY } from '../sarCard/sarCardI18n';
 import { MD3_BACKDROPS, md3BackdropLabel } from '../stage/md3Backdrops';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -129,6 +130,7 @@ interface CommandPaletteProps {
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  onOpenGroup: () => void;
   onOpenShortcuts: () => void;
   onReplayTour?: () => void;
   onToggleChrome?: () => void;
@@ -200,6 +202,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
     onRedo,
     canUndo,
     canRedo,
+    onOpenGroup,
     onOpenShortcuts,
     onReplayTour,
     onToggleChrome,
@@ -627,6 +630,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
           icon: <HelpCircle className="w-4 h-4" />,
           run: onOpenShortcuts,
         },
+        {
+          id: 'action-qq',
+          group: 'help',
+          title: t.qqSupportTitle,
+          subtitle: t.qqTooltip,
+          keywords: 'QQ 群 交流群 加群 社区 帮助 支持 chat community help support',
+          icon: <QQLogoIcon className="size-4" />,
+          run: onOpenGroup,
+        },
+        {
+          id: 'action-discord',
+          group: 'help',
+          title: t.discordTooltip,
+          keywords: 'discord dc chat community help support 社区 交流',
+          icon: <DiscordLogoIcon className="size-4" />,
+          run: () => window.open(DISCORD_URL, '_blank', 'noopener,noreferrer'),
+        },
         ...(onFeedback ? [{
           id: 'action-feedback',
           group: 'help' as const,
@@ -700,6 +720,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
       onExportCubism,
       onExportInochi2D,
       locale,
+      onOpenGroup,
       onOpenShortcuts,
       onReplayTour,
       onToggleChrome,

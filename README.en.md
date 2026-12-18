@@ -1,3 +1,8 @@
+> [!WARNING]
+> **Security warning: beware of fake Windows installers.** The third-party `LangCore-Live2D-Studio-x64.7z` archive and the `LangCore-Live2D-Studio-x64.exe` inside it were not published by this project and are suspected to contain malware. Do not download or run them.
+>
+> Get LangCore only from the [official repository](https://github.com/Misakago/langcore-live2d-studio), [official Releases](https://github.com/Misakago/langcore-live2d-studio/releases), or the sites listed in this README. If you ran the suspicious executable, disconnect that device from the network and run a full scan with a trusted security tool.
+
 <div align="center">
 
 <p>
@@ -7,30 +12,73 @@
   <a href="./docs/README.ko.md">한국어</a>
 </p>
 
-<a href="https://langcore-live2d-studio.togetherconsider.workers.dev/"><img src="./public/icon-192.png" width="76" alt="LangCore Live2D Studio"></a>
-
 # LangCore Live2D Studio
 
-Try face tracking and lip sync with LangCore, then save a favorite pose as a holographic card.
+<p align="center">
+  <a href="https://trendshift.io/repositories/404940"><img src="https://trendshift.io/api/badge/trendshift/repositories/404940/daily?language=JavaScript" alt="Trendshift · #1 on the daily JavaScript chart" width="250" height="55" /></a>
+  <a href="https://trendshift.io/repositories/404940"><img src="https://trendshift.io/api/badge/trendshift/repositories/404940/daily" alt="Trendshift · #6 overall on the daily chart" width="250" height="55" /></a>
+  <br>
+  <sub>Dec 10–11, 2026 · #1 in JavaScript two days in a row · #6 overall on Dec 10</sub>
+</p>
 
-**[Open LangCore Studio](https://langcore-live2d-studio.togetherconsider.workers.dev/)**　·　[Quick Start](#start-here)　·　[Character gallery](#characters)　·　[Community Workshop](#showcase)
+One character sheet, 47 layers. Turn on your camera and watch LangCore follow your head turns, blinks and smiles.
 
-<a href="https://langcore-live2d-studio.togetherconsider.workers.dev/"><img src="./docs/preview.png" width="100%" alt="LangCore Live2D Studio"></a>
+**[Open LangCore Studio](https://langcore-live2d-studio.togetherconsider.workers.dev/)**　·　**[Mainland China site](https://live2d.misakamikoto.tech/)**　·　[Quick Start](#start-here)　·　[Character gallery](#characters)　·　[Community Workshop](#showcase)
 
-`WebGL2`　`Physics3`　`MediaPipe`　`ARKit 52`
-
-</div>
+**[QQ group · 1137322972](https://qm.qq.com/q/y1q9qcWsQa)**　·　**[Discord](https://discord.gg/8xuhXXWG8)**　·　[Bilibili](https://www.bilibili.com/video/BV1vgCez2Ekv/)　·　[X](https://x.com/misakagogogo/status/2130546112713179347)
 
 <p align="center">
-<a href="./docs/langcore-design.jpg"><img src="./docs/langcore-design.jpg" width="48%" alt="LangCore"></a>
-<a href="https://mp.weixin.qq.com/s/B-A4C9KAOdot0ZRJD1IBAA"><img src="./docs/wechat-feature.jpg" alt="LangCore Tech interview on WeChat" width="48%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=langcore&amp;mode=demo"><img src="./docs/previews/studio-desktop.webp" alt="Desktop Studio · LangCore · Character picker, expressions and mesh view" width="76.04%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=sori&amp;mode=demo"><img src="./docs/previews/studio-mobile.webp" alt="Mobile Studio · Sori · Expression sheet" width="21.96%" /></a>
 </p>
+
+[Desktop GIF](./docs/studio-desktop.gif) · [Mobile GIF](./docs/studio-mobile.gif)
+
+**[LangCore source ZIP](https://langcore-live2d-studio.togetherconsider.workers.dev/?download=source)**　·　[Download in mainland China](https://live2d.misakamikoto.tech/?download=source)　·　[Asset terms](https://langcore-live2d-studio.togetherconsider.workers.dev/downloads/README.txt)
+
+<p align="center">
+<a href="./docs/langcore-design.jpg"><img src="./docs/previews/langcore-design.webp" width="40.11%" alt="LangCore"></a>
+<a href="https://mp.weixin.qq.com/s/B-A4C9KAOdot0ZRJD1IBAA"><img src="./docs/wechat-feature.jpg" alt="LangCore Tech interview on WeChat" width="37.48%" /></a>
+<a href="https://qm.qq.com/q/y1q9qcWsQa"><img src="./docs/previews/qq-group.webp" alt="QQ · 1137322972" width="19.40%" /></a>
+</p>
+
+[**QQ · 1137322972**](https://qm.qq.com/q/y1q9qcWsQa)　Scan the code on the right with QQ or click it to join the group.
 
 The LangCore character design belongs to LangCore Technology.
 
-## License
+`WebGL2`　`Physics3`　`MediaPipe`　`ARKit 52`
 
 [AGPL-3.0-only](./LICENSE) · [Artwork & credits](./docs/ASSETS_LICENSE.md)
+
+</div>
+
+<a name="studio-preview-desktop--mobile"></a>
+
+## Studio preview · Desktop and mobile
+
+Open the character picker, try a wink, then press **W** to see the mesh. On a phone, tap **Expressions** to try the same controls.
+
+Full-size screenshots · [Desktop Studio](./docs/studio-desktop.png)　/　[Mobile Studio](./docs/studio-mobile.png)　/　[Studio overview](./docs/preview.png)
+
+### Head turns, before and after
+
+Both models follow the same motion. Compare the far eye, nose and jaw on the left with the updated rig on the right. [@BEIzzI-awa · #253](https://github.com/Misakago/langcore-live2d-studio/pull/253)
+
+<p align="center">
+  <a href="./docs/yuhe-head-comparison.webp"><img src="./docs/yuhe-head-comparison.webp" alt="Head turns, before and after" width="100%" /></a>
+</p>
+
+<details>
+<summary>Desktop Pet Mode · Cursor tracking</summary>
+
+<p align="center">
+  <a href="./docs/desktop-pet-preview.png"><img src="./docs/desktop-pet-preview.png" alt="Desktop Pet Mode · Frameless Windows overlay with click-through and proportional resizing" width="71.3%" /></a>
+  <a href="./docs/desktop-pet.gif"><img src="./docs/previews/desktop-pet.webp" alt="Cursor tracking · Simulated pointer input" width="26.7%" /></a>
+</p>
+
+Desktop Pet Mode · Frameless Windows overlay with click-through and proportional resizing · Cursor tracking · Simulated pointer input
+
+</details>
 
 <a name="characters"></a>
 
@@ -39,16 +87,16 @@ The LangCore character design belongs to LangCore Technology.
 Select a character to try it in Studio. [Art credits and sources](./public/characters/CREDITS.md) · [CC BY-NC-ND 4.0](./docs/ASSETS_LICENSE.md)
 
 <p align="center">
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=langcore"><img src="./docs/capsules/langcore.gif" alt="LangCore" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=dafeiyu"><img src="./docs/capsules/dafeiyu.gif" alt="Dafeiyu" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=idunn"><img src="./docs/capsules/idunn.gif" alt="Idunn" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=xiongmaoren"><img src="./docs/capsules/xiongmaoren.gif" alt="Pandaman" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=nukoruku"><img src="./docs/capsules/nukoruku.gif" alt="Nukoruku" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lunahsin"><img src="./docs/capsules/lunahsin.gif" alt="Luna 2 · Hsin" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=sori"><img src="./docs/capsules/sori.gif" alt="Sori" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lana"><img src="./docs/capsules/lana.gif" alt="LanA" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=kuroha"><img src="./docs/capsules/kuroha.gif" alt="Kuroha" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=yukishi"><img src="./docs/capsules/yukishi.gif" alt="Yukishi" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=langcore"><img src="./docs/previews/langcore.webp" alt="LangCore" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=dafeiyu"><img src="./docs/previews/dafeiyu.webp" alt="Dafeiyu" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=idunn"><img src="./docs/previews/idunn.webp" alt="Idunn" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=xiongmaoren"><img src="./docs/previews/xiongmaoren.webp" alt="Pandaman" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=nukoruku"><img src="./docs/previews/nukoruku.webp" alt="Nukoruku" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lunahsin"><img src="./docs/previews/lunahsin.webp" alt="Luna 2 · Hsin" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=sori"><img src="./docs/previews/sori.webp" alt="Sori" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lana"><img src="./docs/previews/lana.webp" alt="LanA" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=kuroha"><img src="./docs/previews/kuroha.webp" alt="Kuroha" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=yukishi"><img src="./docs/previews/yukishi.webp" alt="Yukishi" width="18.8%" /></a>
 </p>
 
 <details>
@@ -187,25 +235,25 @@ Select a cover to open the original work. Expand the list below for creator cred
   <a href="https://www.bilibili.com/video/BV193CpzLEaZ/"><img src="./docs/workshop/bv193cpzleaz.jpg" alt="Sion (42-part) · 刀鸽" width="25.36%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1z7CHzpEe9/"><img src="./docs/workshop/bv1z7chzpee9.jpg" alt="Starlight Witch · 梦凛Estrella" width="28.50%" /></a>
-  <a href="https://www.bilibili.com/video/BV1HMCJzDEyG/"><img src="./docs/workshop/bv1hmcjzdeyg.jpg" alt="Dafeiyu WebGL2 · 奶茶味的香草" width="28.50%" /></a>
-  <a href="https://x.com/rascal8023/status/2131203467033403740"><img src="./docs/workshop/rascal8023.jpg" alt="Seira 360° Rig · @rascal8023" width="19.86%" /></a>
-  <a href="https://x.com/yukidaruma05329/status/2131211812389757137"><img src="./docs/workshop/yukidaruma05329.jpg" alt="Dragon Horn Mobile · @yukidaruma05329" width="17.15%" /></a>
+  <a href="https://www.bilibili.com/video/BV1z7CHzpEe9/"><img src="./docs/workshop/bv1z7chzpee9.jpg" alt="Starlight Witch · 梦凛Estrella" width="34.85%" /></a>
+  <a href="https://www.bilibili.com/video/BV1HMCJzDEyG/"><img src="./docs/workshop/bv1hmcjzdeyg.jpg" alt="Dafeiyu WebGL2 · 奶茶味的香草" width="34.85%" /></a>
+  <a href="https://x.com/rascal8023/status/2131203467033403740"><img src="./docs/workshop/rascal8023.jpg" alt="Seira 360° Rig · @rascal8023" width="24.29%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1JJCWzfEQj/"><img src="./docs/workshop/bv1jjcwzfeqj.jpg" alt="Hand-Retouched OC · 一只星立" width="21.97%" /></a>
-  <a href="https://github.com/cyxc1124/xiaocaomiao-live2d"><img src="./docs/workshop/xiaocaomiao.png" alt="Xiaocaomiao · @cyxc1124" width="20.50%" /></a>
-  <a href="https://x.com/ChifungHui/status/2131584288466587936"><img src="./docs/workshop/chifunghui.png" alt="Zankou · @ChifungHui" width="18.89%" /></a>
-  <a href="https://www.bilibili.com/video/BV1FDyczPEhb/"><img src="./docs/workshop/bv1fdyczpehb.jpg" alt="Seria the Vampire · 87 Layers · YOUTH_TH" width="32.64%" /></a>
+  <a href="https://x.com/yukidaruma05329/status/2131211812389757137"><img src="./docs/workshop/yukidaruma05329.jpg" alt="Dragon Horn Mobile · @yukidaruma05329" width="22.80%" /></a>
+  <a href="https://www.bilibili.com/video/BV1JJCWzfEQj/"><img src="./docs/workshop/bv1jjcwzfeqj.jpg" alt="Hand-Retouched OC · 一只星立" width="25.50%" /></a>
+  <a href="https://github.com/cyxc1124/xiaocaomiao-live2d"><img src="./docs/workshop/xiaocaomiao.png" alt="Xiaocaomiao · @cyxc1124" width="23.79%" /></a>
+  <a href="https://x.com/ChifungHui/status/2131584288466587936"><img src="./docs/workshop/chifunghui.png" alt="Zankou · @ChifungHui" width="21.92%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1ZdyczfET5/"><img src="./docs/workshop/bv1zdyczfet5.jpg" alt="Demonbane · Al Azif · Kamishiroアリス" width="31.33%" /></a>
-  <a href="https://www.bilibili.com/video/BV1n8ywziEYN/"><img src="./docs/workshop/bv1n8ywzieyn.jpg" alt="Three-Form Live2D Showcase · 冥花Lotus" width="31.33%" /></a>
-  <a href="https://www.bilibili.com/video/BV1NZCxzrEx7/"><img src="./docs/workshop/bv1nzcxzrex7.jpg" alt="Miki Hakimi · Gemini Web · 狸猫戴礼帽" width="31.33%" /></a>
+  <a href="https://www.bilibili.com/video/BV1FDyczPEhb/"><img src="./docs/workshop/bv1fdyczpehb.jpg" alt="Seria the Vampire · 87 Layers · YOUTH_TH" width="23.50%" /></a>
+  <a href="https://www.bilibili.com/video/BV1ZdyczfET5/"><img src="./docs/workshop/bv1zdyczfet5.jpg" alt="Demonbane · Al Azif · Kamishiroアリス" width="23.50%" /></a>
+  <a href="https://www.bilibili.com/video/BV1n8ywziEYN/"><img src="./docs/workshop/bv1n8ywzieyn.jpg" alt="Three-Form Live2D Showcase · 冥花Lotus" width="23.50%" /></a>
+  <a href="https://www.bilibili.com/video/BV1NZCxzrEx7/"><img src="./docs/workshop/bv1nzcxzrex7.jpg" alt="Miki Hakimi · Gemini Web · 狸猫戴礼帽" width="23.50%" /></a>
 </p>
 <p align="center">
   <a href="https://github.com/liuzi226308-ai/langcore-live2d-workshop-pack"><img src="./docs/workshop/liuzi226308-ai.jpg" alt="4-Character Pack · @liuzi226308-ai" width="39.20%" /></a>
-  <a href="https://github.com/zhuiyingzi/saki-Live2d"><img src="./docs/workshop/layer-study-48.svg" alt="Saki Ayase · 48-layer study · @zhuiyingzi" width="24.93%" /></a>
+  <a href="https://github.com/zhuiyingzi/saki-Live2d"><img src="./docs/workshop/saki-wireframe.jpg" alt="Saki Ayase · 48-layer study · @zhuiyingzi" width="24.93%" /></a>
   <a href="https://t.bilibili.com/1280860815074787381"><img src="./docs/workshop/marisa1130-elysia.jpg" alt="Elysia · 42 Layers · marisa1130" width="15.84%" /></a>
   <a href="https://x.com/SUTIESSSS/status/2131750677089300694"><img src="./docs/workshop/sutiessss-whale.jpg" alt="Little Whale · 50 Parts · @SUTIESSSS" width="14.03%" /></a>
 </p>
@@ -216,20 +264,25 @@ Select a cover to open the original work. Expand the list below for creator cred
   <a href="https://www.bilibili.com/video/BV1mPCyz8EZ3/"><img src="./docs/workshop/bv1mpcyz8ez3.jpg" alt="Shisi Xiaolu · Live2D test · Solar1SS" width="30.10%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1eaCyz3ECe/"><img src="./docs/workshop/bv1eacyz3ece.jpg" alt="Idunn · Debut · 奶块余途" width="31.44%" /></a>
-  <a href="https://x.com/qingshiyan/status/2132141546275561938"><img src="./docs/workshop/qingshiyan-x-embed.jpg" alt="Qingshiyan · Model demo · 仙知 (@qingshiyan)" width="17.28%" /></a>
-  <a href="https://x.com/Ruben_Victorey/status/2132115459122319647"><img src="./docs/workshop/ruben-geek-x-embed.jpg" alt="Geek · 71 parts and hand retouching · ゆずඊ (@Ruben_Victorey)" width="17.63%" /></a>
-  <a href="https://x.com/sis_feliscatus/status/2132070920554729762"><img src="./docs/workshop/neneko-studio-x-embed.jpg" alt="Neneko · Model update · 家猫ねねこ (@sis_feliscatus)" width="27.65%" /></a>
+  <a href="https://www.bilibili.com/video/BV1eaCyz3ECe/"><img src="./docs/workshop/bv1eacyz3ece.jpg" alt="Idunn · Debut · 奶块余途" width="44.54%" /></a>
+  <a href="https://x.com/qingshiyan/status/2132141546275561938"><img src="./docs/workshop/qingshiyan-x-embed.jpg" alt="Qingshiyan · Model demo · 仙知 (@qingshiyan)" width="24.48%" /></a>
+  <a href="https://x.com/Ruben_Victorey/status/2132115459122319647"><img src="./docs/workshop/ruben-geek-x-embed.jpg" alt="Geek · 71 parts and hand retouching · ゆずඊ (@Ruben_Victorey)" width="24.97%" /></a>
 </p>
 <p align="center">
-  <a href="https://x.com/parumezan6/status/2131893469820150244"><img src="./docs/workshop/parumezan-iphone-x-embed.jpg" alt="43 parts · iPhone face tracking · パルメザン (@parumezan6)" width="28.27%" /></a>
-  <a href="https://github.com/chenxiang256/ayanami-live2d-pkg"><img src="./docs/workshop/chenxiang256-ayanami.png" alt="Rei Ayanami · Tweed jacket (39 layers) · @chenxiang256" width="22.62%" /></a>
-  <a href="https://github.com/vivianhaydon/lily-live2d"><img src="./docs/workshop/vivianhaydon-lily.png" alt="Lily · Corgi bartender (38 layers) · @vivianhaydon" width="12.01%" /></a>
-  <a href="https://github.com/2217173240/nso-duo-live2d"><img src="./docs/workshop/2217173240-nso-duo.jpg" alt="KAngel &amp; Ame · Dual form (111 / 103 layers) · @2217173240" width="31.09%" /></a>
+  <a href="https://x.com/sis_feliscatus/status/2132070920554729762"><img src="./docs/workshop/neneko-studio-x-embed.jpg" alt="Neneko · Model update · 家猫ねねこ (@sis_feliscatus)" width="31.95%" /></a>
+  <a href="https://x.com/parumezan6/status/2131893469820150244"><img src="./docs/workshop/parumezan-iphone-x-embed.jpg" alt="43 parts · iPhone face tracking · パルメザン (@parumezan6)" width="27.89%" /></a>
+  <a href="https://github.com/chenxiang256/ayanami-live2d-pkg"><img src="./docs/workshop/chenxiang256-ayanami.png" alt="Rei Ayanami · Tweed jacket (39 layers) · @chenxiang256" width="22.31%" /></a>
+  <a href="https://github.com/vivianhaydon/lily-live2d"><img src="./docs/workshop/vivianhaydon-lily.png" alt="Lily · Corgi bartender (38 layers) · @vivianhaydon" width="11.85%" /></a>
+</p>
+<p align="center">
+  <a href="https://github.com/2217173240/nso-duo-live2d"><img src="./docs/workshop/2217173240-nso-duo.jpg" alt="KAngel &amp; Ame · Dual form (111 / 103 layers) · @2217173240" width="22.07%" /></a>
+  <a href="https://www.bilibili.com/video/BV1fWUFziEGz/"><img src="./docs/workshop/bv1fwufziegz.jpg" alt="Misono Mika · A Dream of Star Tea · -聖園ミカOfficial-" width="26.16%" /></a>
+  <a href="https://www.bilibili.com/video/BV1VKUKzVE5Y/"><img src="./docs/workshop/bv1vkukzve5y.jpg" alt="Related demo · End-to-end Live2D with Codex · 异托思Sensrey" width="19.62%" /></a>
+  <a href="https://www.bilibili.com/video/BV12oUPz8Eqv/"><img src="./docs/workshop/bv12oupz8eqv.jpg" alt="Jingjing · Chibi whale maid (48 layers) · Hidcote" width="26.16%" /></a>
 </p>
 
 <details>
-<summary>Works and creators (35)</summary>
+<summary>Works and creators (38)</summary>
 
 <ol>
   <li><a href="https://x.com/YoloEster114/status/2130903344223048012">Tang Naiwa</a> · @YoloEster114</li>
@@ -267,6 +320,9 @@ Select a cover to open the original work. Expand the list below for creator cred
   <li><a href="https://github.com/chenxiang256/ayanami-live2d-pkg">Rei Ayanami · Tweed jacket (39 layers)</a> · @chenxiang256</li>
   <li><a href="https://github.com/vivianhaydon/lily-live2d">Lily · Corgi bartender (38 layers)</a> · @vivianhaydon</li>
   <li><a href="https://github.com/2217173240/nso-duo-live2d">KAngel &amp; Ame · Dual form (111 / 103 layers)</a> · @2217173240</li>
+  <li><a href="https://www.bilibili.com/video/BV1fWUFziEGz/">Misono Mika · A Dream of Star Tea</a> · -聖園ミカOfficial-</li>
+  <li><a href="https://www.bilibili.com/video/BV1VKUKzVE5Y/">Related demo · End-to-end Live2D with Codex</a> · 异托思Sensrey</li>
+  <li><a href="https://www.bilibili.com/video/BV12oUPz8Eqv/">Jingjing · Chibi whale maid (48 layers)</a> · Hidcote</li>
 </ol>
 </details>
 <!-- WORKSHOP_GRID_END -->

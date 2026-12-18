@@ -1,3 +1,8 @@
+> [!WARNING]
+> **安全警示：警惕冒充官方的 Windows 安装包。** 第三方发布的 `LangCore-Live2D-Studio-x64.7z` 及其中的 `LangCore-Live2D-Studio-x64.exe` 不是本项目发布的，疑似含有恶意软件。请勿下载或运行。
+>
+> 请从 [官方 GitHub 仓库](https://github.com/Misakago/langcore-live2d-studio)、[官方 Releases](https://github.com/Misakago/langcore-live2d-studio/releases) 或本文列出的站点获取项目。若已运行可疑程序，请将该设备断网，并使用可信的安全工具进行完整扫描。
+
 <div align="center">
 
 <p>
@@ -7,30 +12,81 @@
   <a href="./docs/README.ko.md">한국어</a>
 </p>
 
-<a href="https://langcore-live2d-studio.togetherconsider.workers.dev/"><img src="./public/icon-192.png" width="76" alt="LangCore Live2D Studio"></a>
-
 # LangCore Live2D Studio
 
-打开语核酱的互动工作台，试试眨眼、转头和口型同步，再把喜欢的瞬间做成全息卡。
+<p align="center">
+  <a href="https://trendshift.io/repositories/404940"><img src="https://trendshift.io/api/badge/trendshift/repositories/404940/daily?language=JavaScript" alt="Trendshift · JavaScript 日榜第 1 名" width="250" height="55" /></a>
+  <a href="https://trendshift.io/repositories/404940"><img src="https://trendshift.io/api/badge/trendshift/repositories/404940/daily" alt="Trendshift · 全语言日榜第 6 名" width="250" height="55" /></a>
+  <br>
+  <sub>2026 年 12 月 10–11 日 JavaScript 日榜连续两天第一 · 12 月 10 日全语言日榜第 6 名</sub>
+</p>
 
-**[打开语核酱公益站](https://langcore-live2d-studio.togetherconsider.workers.dev/)**　·　[快速开始](#start-here)　·　[角色胶囊](#characters)　·　[创意工坊](#showcase)
+一张设定图，47 个图层。打开摄像头，试试转头、眨眼和微笑，让语核酱跟着你动。
 
-<a href="https://langcore-live2d-studio.togetherconsider.workers.dev/"><img src="./docs/preview.png" width="100%" alt="LangCore Live2D Studio"></a>
+**[打开语核酱公益站](https://langcore-live2d-studio.togetherconsider.workers.dev/)**　·　**[国内站](https://live2d.misakamikoto.tech/)**　·　[快速开始](#start-here)　·　[角色胶囊](#characters)　·　[创意工坊](#showcase)
 
-`WebGL2`　`Physics3`　`MediaPipe`　`ARKit 52`
-
-</div>
+**[QQ 交流群 · 1137322972](https://qm.qq.com/q/y1q9qcWsQa)**　·　**[Discord](https://discord.gg/8xuhXXWG8)**　·　[B 站](https://www.bilibili.com/video/BV1vgCez2Ekv/)　·　[X](https://x.com/misakagogogo/status/2130546112713179347)
 
 <p align="center">
-<a href="./docs/langcore-design.jpg"><img src="./docs/langcore-design.jpg" width="48%" alt="LangCore"></a>
-<a href="https://mp.weixin.qq.com/s/B-A4C9KAOdot0ZRJD1IBAA"><img src="./docs/wechat-feature.jpg" alt="语核科技官方公众号专访" width="48%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=langcore&amp;mode=demo"><img src="./docs/previews/studio-desktop.webp" alt="桌面端工作台 · 语核酱 · 角色选择、表情切换与线框预览" width="76.04%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=sori&amp;mode=demo"><img src="./docs/previews/studio-mobile.webp" alt="移动端工作台 · 索莉 · 表情抽屉" width="21.96%" /></a>
 </p>
+
+[桌面端 GIF](./docs/studio-desktop.gif) · [移动端 GIF](./docs/studio-mobile.gif)
+
+**[语核酱源码 ZIP](https://langcore-live2d-studio.togetherconsider.workers.dev/?download=source)**　·　[国内下载](https://live2d.misakamikoto.tech/?download=source)　·　[素材使用说明](https://langcore-live2d-studio.togetherconsider.workers.dev/downloads/README.txt)
+
+<p align="center">
+<a href="./docs/langcore-design.jpg"><img src="./docs/previews/langcore-design.webp" width="40.11%" alt="LangCore"></a>
+<a href="https://mp.weixin.qq.com/s/B-A4C9KAOdot0ZRJD1IBAA"><img src="./docs/wechat-feature.jpg" alt="语核科技官方公众号专访" width="37.48%" /></a>
+<a href="https://qm.qq.com/q/y1q9qcWsQa"><img src="./docs/previews/qq-group.webp" alt="QQ · 1137322972" width="19.40%" /></a>
+</p>
+
+[**QQ · 1137322972**](https://qm.qq.com/q/y1q9qcWsQa)　用 QQ 扫描右侧二维码，或点击图片加入交流群。
 
 语核酱的角色形象版权归语核科技所有。
 
-## License
+`WebGL2`　`Physics3`　`MediaPipe`　`ARKit 52`
 
 [AGPL-3.0-only](./LICENSE) · [Artwork & credits](./docs/ASSETS_LICENSE.md)
+
+</div>
+
+<a name="studio-preview-desktop--mobile"></a>
+
+## 实机预览 · 桌面端与移动端
+
+桌面端点左上角头像选角色，试试眨眼，再按 **W** 查看线框。手机端点底部的「表情」，可以边切换口型边看效果。
+
+高清截图 · [桌面端工作台](./docs/studio-desktop.png)　/　[移动端工作台](./docs/studio-mobile.png)　/　[工作台全景](./docs/preview.png)
+
+### 头部转动对比
+
+同一组动作，左边是原版，右边是新版。留意转头时远侧眼睛的宽度，以及鼻尖和下颌的位置。 [@BEIzzI-awa · #253](https://github.com/Misakago/langcore-live2d-studio/pull/253)
+
+<p align="center">
+  <a href="./docs/yuhe-head-comparison.webp"><img src="./docs/yuhe-head-comparison.webp" alt="头部转动对比" width="100%" /></a>
+</p>
+
+<details>
+<summary>桌宠模式 · 鼠标跟随</summary>
+
+<p align="center">
+  <a href="./docs/desktop-pet-preview.png"><img src="./docs/desktop-pet-preview.png" alt="桌宠模式 · Windows 无边框透明浮窗，支持鼠标穿透和等比缩放" width="71.3%" /></a>
+  <a href="./docs/desktop-pet.gif"><img src="./docs/previews/desktop-pet.webp" alt="鼠标跟随 · 模拟指针输入" width="26.7%" /></a>
+</p>
+
+桌宠模式 · Windows 无边框透明浮窗，支持鼠标穿透和等比缩放 · 鼠标跟随 · 模拟指针输入
+
+</details>
+
+## 《IRIS · Silk》｜社区创作演示
+
+https://github.com/user-attachments/assets/7b9a1ef7-35cb-4ea9-81a6-19f6e0a2acc9
+
+56 秒 · 视频制作 [Young-skyyy](https://github.com/Young-skyyy) · 配乐 [しゃろう（Sharou）《しゅわしゅわハニーレモン350ml》](https://opentracks.com/bgm/detail/14621) · [完整署名与素材说明](https://github.com/Misakago/langcore-live2d-studio/issues/267#issuecomment-7687360149)
+
+本片以语核酱为主角。运镜、视线跟随节奏、深蓝压印卡背和点云均为演示定制，不代表工作台默认效果。面捕段使用预先录制的动作数据回放。配乐经节选、拼接和淡入淡出，以 1.0368 倍速播放，保持原音高。[配乐使用许可](https://opentracks.com/help/articles/license/)
 
 <a name="characters"></a>
 
@@ -39,16 +95,16 @@
 点击动图，在 Studio 中试玩对应角色。 [作者署名与素材来源](./public/characters/CREDITS.md) · [CC BY-NC-ND 4.0](./docs/ASSETS_LICENSE.md)
 
 <p align="center">
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=langcore"><img src="./docs/capsules/langcore.gif" alt="语核酱" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=dafeiyu"><img src="./docs/capsules/dafeiyu.gif" alt="大肥鱼" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=idunn"><img src="./docs/capsules/idunn.gif" alt="伊登" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=xiongmaoren"><img src="./docs/capsules/xiongmaoren.gif" alt="熊猫人" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=nukoruku"><img src="./docs/capsules/nukoruku.gif" alt="ぬこるく" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lunahsin"><img src="./docs/capsules/lunahsin.gif" alt="Luna 2 · 狐仙" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=sori"><img src="./docs/capsules/sori.gif" alt="索莉" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lana"><img src="./docs/capsules/lana.gif" alt="LanA" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=kuroha"><img src="./docs/capsules/kuroha.gif" alt="黑羽" width="18.8%" /></a>
-  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=yukishi"><img src="./docs/capsules/yukishi.gif" alt="雪汐" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=langcore"><img src="./docs/previews/langcore.webp" alt="语核酱" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=dafeiyu"><img src="./docs/previews/dafeiyu.webp" alt="大肥鱼" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=idunn"><img src="./docs/previews/idunn.webp" alt="伊登" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=xiongmaoren"><img src="./docs/previews/xiongmaoren.webp" alt="熊猫人" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=nukoruku"><img src="./docs/previews/nukoruku.webp" alt="ぬこるく" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lunahsin"><img src="./docs/previews/lunahsin.webp" alt="Luna 2 · 狐仙" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=sori"><img src="./docs/previews/sori.webp" alt="索莉" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=lana"><img src="./docs/previews/lana.webp" alt="LanA" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=kuroha"><img src="./docs/previews/kuroha.webp" alt="黑羽" width="18.8%" /></a>
+  <a href="https://langcore-live2d-studio.togetherconsider.workers.dev/?char=yukishi"><img src="./docs/previews/yukishi.webp" alt="雪汐" width="18.8%" /></a>
 </p>
 
 <details>
@@ -63,12 +119,12 @@
 点击工作台顶部头像，切换到「AI 娘合集」，即可选择 17 套角色造型。选中角色后，可以在「表情」里试试眨眼、星芒惊喜和不同口型。要直接打开某套造型，在工作台地址后加上 `?char=ai-deepseek` 等角色参数。
 
 <p align="center">
-  <img src="./public/characters/ai-claude/avatar.png" alt="Claude 娘" width="15%" />
-  <img src="./public/characters/ai-deepseek/avatar.png" alt="DeepSeek 娘" width="15%" />
-  <img src="./public/characters/ai-gemini/avatar.png" alt="Gemini 娘" width="15%" />
-  <img src="./public/characters/ai-gpt/avatar.png" alt="GPT 娘" width="15%" />
-  <img src="./public/characters/ai-mimo/avatar.png" alt="MiMo 娘" width="15%" />
-  <img src="./public/characters/ai-llama-cozy/avatar.png" alt="Llama 娘 · 插兜" width="15%" />
+  <img src="./docs/previews/ai-claude.webp" alt="Claude 娘" width="15%" />
+  <img src="./docs/previews/ai-deepseek.webp" alt="DeepSeek 娘" width="15%" />
+  <img src="./docs/previews/ai-gemini.webp" alt="Gemini 娘" width="15%" />
+  <img src="./docs/previews/ai-gpt.webp" alt="GPT 娘" width="15%" />
+  <img src="./docs/previews/ai-mimo.webp" alt="MiMo 娘" width="15%" />
+  <img src="./docs/previews/ai-llama-cozy.webp" alt="Llama 娘 · 插兜" width="15%" />
 </p>
 
 合集使用社区作者创作的拟人立绘。各角色沿用原作者的授权，详见[署名与逐包许可](./public/characters/CREDITS.md#ai-娘合集--ai-girls-collection)。仓库包含 [17 张原图及离线还原完整图层的说明](./artwork/ai-girls/README.md)。
@@ -193,25 +249,25 @@ SAR 立体闪卡（卡面、镭射特效、整卡）也走同一套：在 `langc
   <a href="https://www.bilibili.com/video/BV193CpzLEaZ/"><img src="./docs/workshop/bv193cpzleaz.jpg" alt="诗音 Sion · 刀鸽" width="25.36%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1z7CHzpEe9/"><img src="./docs/workshop/bv1z7chzpee9.jpg" alt="星月魔女 · 梦凛Estrella" width="28.50%" /></a>
-  <a href="https://www.bilibili.com/video/BV1HMCJzDEyG/"><img src="./docs/workshop/bv1hmcjzdeyg.jpg" alt="大肥鱼 WebGL2 · 奶茶味的香草" width="28.50%" /></a>
-  <a href="https://x.com/rascal8023/status/2131203467033403740"><img src="./docs/workshop/rascal8023.jpg" alt="清原星罗 360° · @rascal8023" width="19.86%" /></a>
-  <a href="https://x.com/yukidaruma05329/status/2131211812389757137"><img src="./docs/workshop/yukidaruma05329.jpg" alt="龙角修女（移动端） · @yukidaruma05329" width="17.15%" /></a>
+  <a href="https://www.bilibili.com/video/BV1z7CHzpEe9/"><img src="./docs/workshop/bv1z7chzpee9.jpg" alt="星月魔女 · 梦凛Estrella" width="34.85%" /></a>
+  <a href="https://www.bilibili.com/video/BV1HMCJzDEyG/"><img src="./docs/workshop/bv1hmcjzdeyg.jpg" alt="大肥鱼 WebGL2 · 奶茶味的香草" width="34.85%" /></a>
+  <a href="https://x.com/rascal8023/status/2131203467033403740"><img src="./docs/workshop/rascal8023.jpg" alt="清原星罗 360° · @rascal8023" width="24.29%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1JJCWzfEQj/"><img src="./docs/workshop/bv1jjcwzfeqj.jpg" alt="手绘精修 OC · 一只星立" width="21.97%" /></a>
-  <a href="https://github.com/cyxc1124/xiaocaomiao-live2d"><img src="./docs/workshop/xiaocaomiao.png" alt="小草喵 · @cyxc1124" width="20.50%" /></a>
-  <a href="https://x.com/ChifungHui/status/2131584288466587936"><img src="./docs/workshop/chifunghui.png" alt="Zankou · @ChifungHui" width="18.89%" /></a>
-  <a href="https://www.bilibili.com/video/BV1FDyczPEhb/"><img src="./docs/workshop/bv1fdyczpehb.jpg" alt="吸血鬼小姐 Seria · 87 层 · YOUTH_TH" width="32.64%" /></a>
+  <a href="https://x.com/yukidaruma05329/status/2131211812389757137"><img src="./docs/workshop/yukidaruma05329.jpg" alt="龙角修女（移动端） · @yukidaruma05329" width="22.80%" /></a>
+  <a href="https://www.bilibili.com/video/BV1JJCWzfEQj/"><img src="./docs/workshop/bv1jjcwzfeqj.jpg" alt="手绘精修 OC · 一只星立" width="25.50%" /></a>
+  <a href="https://github.com/cyxc1124/xiaocaomiao-live2d"><img src="./docs/workshop/xiaocaomiao.png" alt="小草喵 · @cyxc1124" width="23.79%" /></a>
+  <a href="https://x.com/ChifungHui/status/2131584288466587936"><img src="./docs/workshop/chifunghui.png" alt="Zankou · @ChifungHui" width="21.92%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1ZdyczfET5/"><img src="./docs/workshop/bv1zdyczfet5.jpg" alt="斩魔大圣 · 艾尔・阿吉芙 · Kamishiroアリス" width="31.33%" /></a>
-  <a href="https://www.bilibili.com/video/BV1n8ywziEYN/"><img src="./docs/workshop/bv1n8ywzieyn.jpg" alt="艾比希斯 · 三形态切换 · 冥花Lotus" width="31.33%" /></a>
-  <a href="https://www.bilibili.com/video/BV1NZCxzrEx7/"><img src="./docs/workshop/bv1nzcxzrex7.jpg" alt="米基哈基米 · Gemini 网页版 · 狸猫戴礼帽" width="31.33%" /></a>
+  <a href="https://www.bilibili.com/video/BV1FDyczPEhb/"><img src="./docs/workshop/bv1fdyczpehb.jpg" alt="吸血鬼小姐 Seria · 87 层 · YOUTH_TH" width="23.50%" /></a>
+  <a href="https://www.bilibili.com/video/BV1ZdyczfET5/"><img src="./docs/workshop/bv1zdyczfet5.jpg" alt="斩魔大圣 · 艾尔・阿吉芙 · Kamishiroアリス" width="23.50%" /></a>
+  <a href="https://www.bilibili.com/video/BV1n8ywziEYN/"><img src="./docs/workshop/bv1n8ywzieyn.jpg" alt="艾比希斯 · 三形态切换 · 冥花Lotus" width="23.50%" /></a>
+  <a href="https://www.bilibili.com/video/BV1NZCxzrEx7/"><img src="./docs/workshop/bv1nzcxzrex7.jpg" alt="米基哈基米 · Gemini 网页版 · 狸猫戴礼帽" width="23.50%" /></a>
 </p>
 <p align="center">
   <a href="https://github.com/liuzi226308-ai/langcore-live2d-workshop-pack"><img src="./docs/workshop/liuzi226308-ai.jpg" alt="四角色精选包 · @liuzi226308-ai" width="39.20%" /></a>
-  <a href="https://github.com/zhuiyingzi/saki-Live2d"><img src="./docs/workshop/layer-study-48.svg" alt="绫濑沙季 · 48 层拆件记录 · @zhuiyingzi" width="24.93%" /></a>
+  <a href="https://github.com/zhuiyingzi/saki-Live2d"><img src="./docs/workshop/saki-wireframe.jpg" alt="绫濑沙季 · 48 层拆件记录 · @zhuiyingzi" width="24.93%" /></a>
   <a href="https://t.bilibili.com/1280860815074787381"><img src="./docs/workshop/marisa1130-elysia.jpg" alt="爱莉希雅 · 42 层 · marisa1130" width="15.84%" /></a>
   <a href="https://x.com/SUTIESSSS/status/2131750677089300694"><img src="./docs/workshop/sutiessss-whale.jpg" alt="小鲸鱼 · 50 个部件 · @SUTIESSSS" width="14.03%" /></a>
 </p>
@@ -222,20 +278,25 @@ SAR 立体闪卡（卡面、镭射特效、整卡）也走同一套：在 `langc
   <a href="https://www.bilibili.com/video/BV1mPCyz8EZ3/"><img src="./docs/workshop/bv1mpcyz8ez3.jpg" alt="四时小路 Live2D 测试 · Solar1SS" width="30.10%" /></a>
 </p>
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1eaCyz3ECe/"><img src="./docs/workshop/bv1eacyz3ece.jpg" alt="伊登 · 闪亮登场 · 奶块余途" width="31.44%" /></a>
-  <a href="https://x.com/qingshiyan/status/2132141546275561938"><img src="./docs/workshop/qingshiyan-x-embed.jpg" alt="仙知的 Live2D 模型演示 · 仙知 (@qingshiyan)" width="17.28%" /></a>
-  <a href="https://x.com/Ruben_Victorey/status/2132115459122319647"><img src="./docs/workshop/ruben-geek-x-embed.jpg" alt="ギーク · 71 部件与手绘修复 · ゆずඊ (@Ruben_Victorey)" width="17.63%" /></a>
-  <a href="https://x.com/sis_feliscatus/status/2132070920554729762"><img src="./docs/workshop/neneko-studio-x-embed.jpg" alt="家猫ねねこ · 模型更新 · 家猫ねねこ (@sis_feliscatus)" width="27.65%" /></a>
+  <a href="https://www.bilibili.com/video/BV1eaCyz3ECe/"><img src="./docs/workshop/bv1eacyz3ece.jpg" alt="伊登 · 闪亮登场 · 奶块余途" width="44.54%" /></a>
+  <a href="https://x.com/qingshiyan/status/2132141546275561938"><img src="./docs/workshop/qingshiyan-x-embed.jpg" alt="仙知的 Live2D 模型演示 · 仙知 (@qingshiyan)" width="24.48%" /></a>
+  <a href="https://x.com/Ruben_Victorey/status/2132115459122319647"><img src="./docs/workshop/ruben-geek-x-embed.jpg" alt="ギーク · 71 部件与手绘修复 · ゆずඊ (@Ruben_Victorey)" width="24.97%" /></a>
 </p>
 <p align="center">
-  <a href="https://x.com/parumezan6/status/2131893469820150244"><img src="./docs/workshop/parumezan-iphone-x-embed.jpg" alt="43 部件 · iPhone 面捕 · パルメザン (@parumezan6)" width="28.27%" /></a>
-  <a href="https://github.com/chenxiang256/ayanami-live2d-pkg"><img src="./docs/workshop/chenxiang256-ayanami.png" alt="凌波丽 · 粗花呢短外套（39 层） · @chenxiang256" width="22.62%" /></a>
-  <a href="https://github.com/vivianhaydon/lily-live2d"><img src="./docs/workshop/vivianhaydon-lily.png" alt="莉莉 · 柯基调酒师（38 层） · @vivianhaydon" width="12.01%" /></a>
-  <a href="https://github.com/2217173240/nso-duo-live2d"><img src="./docs/workshop/2217173240-nso-duo.jpg" alt="超天酱 &amp; 糖糖 · 双形态（111 / 103 层） · @2217173240" width="31.09%" /></a>
+  <a href="https://x.com/sis_feliscatus/status/2132070920554729762"><img src="./docs/workshop/neneko-studio-x-embed.jpg" alt="家猫ねねこ · 模型更新 · 家猫ねねこ (@sis_feliscatus)" width="31.95%" /></a>
+  <a href="https://x.com/parumezan6/status/2131893469820150244"><img src="./docs/workshop/parumezan-iphone-x-embed.jpg" alt="43 部件 · iPhone 面捕 · パルメザン (@parumezan6)" width="27.89%" /></a>
+  <a href="https://github.com/chenxiang256/ayanami-live2d-pkg"><img src="./docs/workshop/chenxiang256-ayanami.png" alt="凌波丽 · 粗花呢短外套（39 层） · @chenxiang256" width="22.31%" /></a>
+  <a href="https://github.com/vivianhaydon/lily-live2d"><img src="./docs/workshop/vivianhaydon-lily.png" alt="莉莉 · 柯基调酒师（38 层） · @vivianhaydon" width="11.85%" /></a>
+</p>
+<p align="center">
+  <a href="https://github.com/2217173240/nso-duo-live2d"><img src="./docs/workshop/2217173240-nso-duo.jpg" alt="超天酱 &amp; 糖糖 · 双形态（111 / 103 层） · @2217173240" width="22.07%" /></a>
+  <a href="https://www.bilibili.com/video/BV1fWUFziEGz/"><img src="./docs/workshop/bv1fwufziegz.jpg" alt="星茶初梦 · 圣园未花 · -聖園ミカOfficial-" width="26.16%" /></a>
+  <a href="https://www.bilibili.com/video/BV1VKUKzVE5Y/"><img src="./docs/workshop/bv1vkukzve5y.jpg" alt="相关演示 · Codex Live2D 端到端直出 · 异托思Sensrey" width="19.62%" /></a>
+  <a href="https://www.bilibili.com/video/BV12oUPz8Eqv/"><img src="./docs/workshop/bv12oupz8eqv.jpg" alt="鲸鲸 · Q 版鲸鱼女仆（48 层） · Hidcote" width="26.16%" /></a>
 </p>
 
 <details>
-<summary>作品与创作者 (35)</summary>
+<summary>作品与创作者 (38)</summary>
 
 <ol>
   <li><a href="https://x.com/YoloEster114/status/2130903344223048012">唐奶蛙</a> · @YoloEster114</li>
@@ -273,6 +334,9 @@ SAR 立体闪卡（卡面、镭射特效、整卡）也走同一套：在 `langc
   <li><a href="https://github.com/chenxiang256/ayanami-live2d-pkg">凌波丽 · 粗花呢短外套（39 层）</a> · @chenxiang256</li>
   <li><a href="https://github.com/vivianhaydon/lily-live2d">莉莉 · 柯基调酒师（38 层）</a> · @vivianhaydon</li>
   <li><a href="https://github.com/2217173240/nso-duo-live2d">超天酱 &amp; 糖糖 · 双形态（111 / 103 层）</a> · @2217173240</li>
+  <li><a href="https://www.bilibili.com/video/BV1fWUFziEGz/">星茶初梦 · 圣园未花</a> · -聖園ミカOfficial-</li>
+  <li><a href="https://www.bilibili.com/video/BV1VKUKzVE5Y/">相关演示 · Codex Live2D 端到端直出</a> · 异托思Sensrey</li>
+  <li><a href="https://www.bilibili.com/video/BV12oUPz8Eqv/">鲸鲸 · Q 版鲸鱼女仆（48 层）</a> · Hidcote</li>
 </ol>
 </details>
 <!-- WORKSHOP_GRID_END -->

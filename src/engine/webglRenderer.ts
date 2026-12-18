@@ -10,6 +10,7 @@ import {
 } from '../types/live2d';
 import type { RigBustConfig, EyeGazeConfig } from '../characters/types';
 import { resolveCanvasPixelCoords } from '../types/petBridge';
+import type { EyeGazeAnchor } from './cursorGaze';
 import { evalBezierPath1D, evalCubicWarpDeltaInto } from './bezierWarp';
 import {
   CROWN_DEPTH_X, CROWN_DEPTH_Y, CROWN_PERSPECTIVE,
@@ -775,6 +776,8 @@ interface LoadedPart {
   isNeckSubPart: boolean;
   isIrisGlow: boolean;
   isTailGlow: boolean;
+  isGlowOverlay: boolean;
+  glowPhase: number;
   isSkirtPanel: boolean;
   isSkirtRibbon: boolean;
   isBackLayer: boolean;
@@ -996,11 +999,13 @@ void main() {
   if (u_ledGlow > 0.001 || u_sparkleBoost > 0.001 || u_cheekBlush > 0.001) {
     vec3 rgb = clamp(c.rgb / c.a, 0.0, 1.0);
 
-    // Optional emissive ear/headgear cyan/neon-lime LED glow
+    // Optional emissive ear/headgear cyan / magenta / neon-lime LED glow
     if (u_ledGlow > 0.001) {
-      float cyanMask = smoothstep(0.34, 0.85, rgb.b) * smoothstep(0.24, 0.75, rgb.g);
-      float limeMask = smoothstep(0.42, 0.85, rgb.g) * (1.0 - smoothstep(0.35, 0.75, rgb.r * 0.5));
-      rgb += vec3(0.08, 0.30, 0.45) * cyanMask * u_ledGlow * 0.7;
+      float cyanMask = smoothstep(0.32, 0.85, rgb.b) * smoothstep(0.24, 0.78, rgb.g);
+      float magentaMask = smoothstep(0.42, 0.90, rgb.r) * smoothstep(0.42, 0.90, rgb.b) * (1.0 - smoothstep(0.35, 0.82, rgb.g));
+      float limeMask = smoothstep(0.42, 0.85, rgb.g) * (1.0 - smoothstep(0.35, 0.75, rgb.r * 0.5)) * (1.0 - smoothstep(0.45, 0.85, rgb.b));
+      rgb += vec3(0.08, 0.36, 0.54) * cyanMask * u_ledGlow * 0.85;
+      rgb += vec3(0.50, 0.12, 0.48) * magentaMask * u_ledGlow * 0.85;
       rgb += vec3(0.20, 0.46, 0.09) * limeMask * u_ledGlow * 0.7;
       rgb = min(rgb, vec3(1.0));
     }
@@ -1612,6 +1617,11 @@ export class Live2DWebGLRenderer {
   private cachedZoom = NaN;
   private cachedPanX = NaN;
   private cachedPanY = NaN;
+  private cachedClientRect: { left: number; top: number; width: number; height: number } | null = null;
+  private canvasResizeObserver: ResizeObserver | null = null;
+  private readonly handleViewportLayoutChange = (): void => {
+    this.cachedClientRect = null;
+  };
 
   private readonly handleContextLost = (e: Event): void => {
     e.preventDefault();
@@ -1677,6 +1687,15 @@ export class Live2DWebGLRenderer {
 
     canvas.addEventListener('webglcontextlost', this.handleContextLost);
     canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.canvasResizeObserver = new ResizeObserver(this.handleViewportLayoutChange);
+      this.canvasResizeObserver.observe(canvas);
+    }
+    const win = canvas.ownerDocument.defaultView;
+    if (win) {
+      win.addEventListener('resize', this.handleViewportLayoutChange, { passive: true });
+      win.addEventListener('scroll', this.handleViewportLayoutChange, { passive: true, capture: true });
+    }
   }
 
   private initProgramAndUniforms(): void {
@@ -2039,6 +2058,8 @@ export class Live2DWebGLRenderer {
           isNeckSubPart: meta.id.includes('neck'),
           isIrisGlow: meta.id.includes('iris_glow'),
           isTailGlow: classified.role === PartRole.TAIL && meta.id.includes('glow'),
+          isGlowOverlay: meta.glowOverlay === true,
+          glowPhase: meta.glowPhase ?? 0,
           isSkirtPanel: meta.id.startsWith('skirt_panel_'),
           isSkirtRibbon: meta.id.startsWith('skirt_ribbon_'),
           isBackLayer: meta.id.endsWith('_back'),
@@ -3214,9 +3235,16 @@ export class Live2DWebGLRenderer {
       opacity *= Math.max(0.15, this.fOpenAlpha) * computeMouthPressOpacityScale(mouthPress);
     }
 
-    // Only `PartRole.CAT_EAR` triggers LED glow (`PartRole.HEAD_FIN` stays untinted).
-    if (role === PartRole.CAT_EAR) {
-      ledGlow = Math.max(0, (p.ParamCatEarGlow - 0.45) * 0.95);
+    // Declarative emissive overlay parts crossfade smoothly with ParamCatEarGlow;
+    // otherwise legacy `PartRole.CAT_EAR` triggers LED glow (`PartRole.HEAD_FIN` stays untinted).
+    if (part.isGlowOverlay) {
+      const g = Math.max(0, p.ParamCatEarGlow);
+      const shimmer = g > 0.12 ? 0.07 * Math.sin(timeSec * 3.1 + part.glowPhase) : 0;
+      opacity *= Math.max(0, Math.min(1, g + shimmer * 0.5));
+      ledGlow = Math.max(0, (g - 0.35) * 1.1 + shimmer);
+    } else if (role === PartRole.CAT_EAR) {
+      const hasPairedGlow = Boolean(this.partMap.get(`${part.meta.id}_glow`)?.isGlowOverlay);
+      ledGlow = hasPairedGlow ? 0 : Math.max(0, (p.ParamCatEarGlow - 0.45) * 0.95);
     }
     if (role === PartRole.BUTTERFLY) {
       sparkleBoost = 0.25 + (smileL + smileR) * 0.2 + Math.abs(p.ParamCatEarBounce) * 0.35;
@@ -4595,6 +4623,7 @@ export class Live2DWebGLRenderer {
     if (this.canvas.width !== displayW || this.canvas.height !== displayH) {
       this.canvas.width = displayW;
       this.canvas.height = displayH;
+      this.cachedClientRect = null;
     }
 
     this.setStencilTest(false);
@@ -4914,12 +4943,27 @@ export class Live2DWebGLRenderer {
     return this.hitPixel[3] >= alphaThreshold;
   }
 
-  /** Midpoint of the eyes at rest, in client pixels, in the view last drawn. */
-  public faceClientPoint(): { x: number; y: number } | null {
+  private getCachedClientRect(): { left: number; top: number; width: number; height: number } | null {
+    if (!this.cachedClientRect) {
+      const r = this.canvas.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return null;
+      this.cachedClientRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    }
+    return this.cachedClientRect;
+  }
+
+  private computeEyeClientGeometry(): {
+    x: number;
+    y: number;
+    rectWidth: number;
+    rectHeight: number;
+    modelWpx: number;
+    modelHpx: number;
+  } | null {
     const m = this.manifest;
     if (!m || this.disposed) return null;
-    const r = this.canvas.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return null;
+    const r = this.getCachedClientRect();
+    if (!r) return null;
     // Same fit, zoom and pan as the vertex shader.
     const modelAspect = m.canvasWidth / m.canvasHeight;
     const viewAspect = r.width / r.height;
@@ -4932,7 +4976,32 @@ export class Live2DWebGLRenderer {
     const ey = (m.eyeLCenter[1] + m.eyeRCenter[1]) / 2;
     const clipX = ((ex / m.canvasWidth) * 2 - 1) * sx * zoom + panX;
     const clipY = -((ey / m.canvasHeight) * 2 - 1) * sy * zoom + panY;
-    return { x: r.left + ((clipX + 1) / 2) * r.width, y: r.top + ((1 - clipY) / 2) * r.height };
+    return {
+      x: r.left + ((clipX + 1) / 2) * r.width,
+      y: r.top + ((1 - clipY) / 2) * r.height,
+      rectWidth: r.width,
+      rectHeight: r.height,
+      modelWpx: sx * zoom * r.width,
+      modelHpx: sy * zoom * r.height,
+    };
+  }
+
+  /** Midpoint of the eyes at rest, in client pixels, in the view last drawn. */
+  public faceClientPoint(): { x: number; y: number } | null {
+    const geom = this.computeEyeClientGeometry();
+    return geom ? { x: geom.x, y: geom.y } : null;
+  }
+
+  /** Eye midpoint and normalization radii in client pixels for pointer gaze anchoring. */
+  public getEyeGazeAnchor(): EyeGazeAnchor | null {
+    const geom = this.computeEyeClientGeometry();
+    if (!geom || geom.rectWidth <= 1 || geom.rectHeight <= 1) return null;
+    return {
+      x: geom.x,
+      y: geom.y,
+      radiusX: Math.max(160, Math.min(geom.rectWidth * 0.34, geom.modelWpx * 0.55)),
+      radiusY: Math.max(140, Math.min(geom.rectHeight * 0.32, geom.modelHpx * 0.35)),
+    };
   }
 
   public captureSnapshot(): string {
@@ -4969,6 +5038,14 @@ export class Live2DWebGLRenderer {
     this.disposed = true;
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    this.canvasResizeObserver?.disconnect();
+    this.canvasResizeObserver = null;
+    const win = this.canvas.ownerDocument.defaultView;
+    if (win) {
+      win.removeEventListener('resize', this.handleViewportLayoutChange);
+      win.removeEventListener('scroll', this.handleViewportLayoutChange, { capture: true });
+    }
+    this.cachedClientRect = null;
     const gl = this.gl;
 
     if (!this.contextLost) {

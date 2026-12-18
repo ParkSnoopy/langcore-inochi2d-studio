@@ -119,6 +119,18 @@ export interface TranslationDict {
   musicCustom: string;
   musicUpload: string;
   musicOff: string;
+  musicPlay: string;
+  musicPause: string;
+  musicReplace: string;
+  musicStop: string;
+  musicSeek: string;
+  musicBeatGroove: string;
+  musicBeatTune: string;
+  musicBeatReset: string;
+  musicBeatIntensity: string;
+  musicBeatFaceOverlay: string;
+  musicBeatFaceOverlayHint: string;
+  musicBeatFaceMutedTag: string;
   invalidBackground: string;
   invalidMusic: string;
   playbackFailed: string;
@@ -192,6 +204,9 @@ export interface TranslationDict {
   obsSyncing: string;
   obsFollowView: string;
   obsLockView: string;
+  obsPauseRender: string;
+  obsPauseRenderTip: string;
+  obsRenderPausedBadge: string;
   iphoneBridgeLocalOnly: string;
   toastIphoneNeedIp: string;
   toastIphoneInvalidIp: string;
@@ -306,6 +321,14 @@ export interface TranslationDict {
   sourceZip: string;
   sourceReadme: string;
   sourceZipHint: string;
+  qqSupportTitle: string;
+  qqGuide: string;
+  qqJoin: string;
+  qqCopy: string;
+  qqCopied: string;
+  qqManual: string;
+  qqLabel: string;
+  qqTooltip: string;
   discordLabel: string;
   discordTooltip: string;
   githubTooltip: string;
@@ -479,6 +502,18 @@ const ZH_CN: TranslationDict = {
   musicCustom: '自定义音乐',
   musicUpload: '上传音乐',
   musicOff: '关闭',
+  musicPlay: '播放',
+  musicPause: '暂停',
+  musicReplace: '更换曲目',
+  musicStop: '停止',
+  musicSeek: '拖动音乐进度',
+  musicBeatGroove: '律动',
+  musicBeatTune: '律动设置',
+  musicBeatReset: '恢复默认',
+  musicBeatIntensity: '律动强度',
+  musicBeatFaceOverlay: '面捕时叠加律动',
+  musicBeatFaceOverlayHint: '关闭后，面捕期间仅播放音乐，不叠加角色动作。',
+  musicBeatFaceMutedTag: '面捕',
   invalidBackground: "无法读取背景，请选择有效的 PNG、JPEG 或 WebP 图片。",
   invalidMusic: "无法读取音频，请选择可播放的 MP3 或 WAV 文件。",
   playbackFailed: "未能播放音乐，请在「音乐」中重新选择。",
@@ -548,6 +583,9 @@ const ZH_CN: TranslationDict = {
   obsSyncing: 'OBS 已连接',
   obsFollowView: '跟随构图',
   obsLockView: '锁定构图',
+  obsPauseRender: '主窗口停画',
+  obsPauseRenderTip: 'OBS 源连接时，主窗口只计算不绘制，省下一份渲染开销；OBS 断开后自动恢复',
+  obsRenderPausedBadge: '主窗口已暂停绘制，画面在 OBS 中 · 点击恢复',
   iphoneBridgeLocalOnly: 'iPhone UDP 桥接需在本地运行 npm run dev / preview 使用',
   toastIphoneNeedIp: '请先输入 iPhone 局域网 IP',
   toastIphoneInvalidIp: '请输入有效的 IPv4 地址（例如 192.168.1.105）',
@@ -658,6 +696,14 @@ const ZH_CN: TranslationDict = {
   sourceZip: '源码',
   sourceReadme: '源码说明（纯文本）· 语核酱素材须署名，禁止商用',
   sourceZipHint: '下载源码 ZIP，仅含语核酱。角色素材须署名，禁止商用',
+  qqSupportTitle: '加入 QQ 交流群',
+  qqGuide: '用 QQ 扫码或点击下方按钮加群。打不开时，复制群号，在 QQ 里搜索群聊。',
+  qqJoin: '打开 QQ 加群',
+  qqCopy: '复制群号',
+  qqCopied: '已复制群号，可粘贴到 QQ 搜索。',
+  qqManual: '已选中群号，长按或用快捷键复制。',
+  qqLabel: 'QQ 群',
+  qqTooltip: '加入 langcore-live2d-studio 交流群',
   discordLabel: 'Discord',
   discordTooltip: '加入 Discord',
   githubTooltip: '查看 GitHub 开源仓库',
@@ -895,6 +941,18 @@ const ZH_TW: TranslationDict = {
   musicCustom: '自訂音樂',
   musicUpload: '上傳音樂',
   musicOff: '關閉',
+  musicPlay: '播放',
+  musicPause: '暫停',
+  musicReplace: '更換曲目',
+  musicStop: '停止',
+  musicSeek: '拖曳音樂進度',
+  musicBeatGroove: '律動',
+  musicBeatTune: '律動設定',
+  musicBeatReset: '恢復預設',
+  musicBeatIntensity: '律動強度',
+  musicBeatFaceOverlay: '面捕時疊加律動',
+  musicBeatFaceOverlayHint: '關閉後，面捕期間僅播放音樂，不疊加角色動作。',
+  musicBeatFaceMutedTag: '面捕',
   invalidBackground: "無法讀取背景，請選擇有效的 PNG、JPEG 或 WebP 圖片。",
   invalidMusic: "無法讀取音訊，請選擇可播放的 MP3 或 WAV 檔案。",
   playbackFailed: "未能播放音樂，請在「音樂」中重新選擇。",
@@ -964,6 +1022,9 @@ const ZH_TW: TranslationDict = {
   obsSyncing: 'OBS 已連線',
   obsFollowView: '跟隨構圖',
   obsLockView: '鎖定構圖',
+  obsPauseRender: '主視窗停畫',
+  obsPauseRenderTip: 'OBS 來源連線時，主視窗只計算不繪製，省下一份渲染開銷；OBS 斷開後自動恢復',
+  obsRenderPausedBadge: '主視窗已暫停繪製，畫面在 OBS 中 · 點擊恢復',
   iphoneBridgeLocalOnly: 'iPhone UDP 橋接需在本地執行 npm run dev / preview 使用',
   toastIphoneNeedIp: '請先輸入 iPhone 區域網路 IP',
   toastIphoneInvalidIp: '請輸入有效的 IPv4 位址（例如 192.168.1.105）',
@@ -1074,6 +1135,14 @@ const ZH_TW: TranslationDict = {
   sourceZip: '原始碼',
   sourceReadme: '原始碼說明（純文字）· 語核醬素材須署名，禁止商用',
   sourceZipHint: '下載原始碼 ZIP，僅含語核醬。角色素材須署名，禁止商用',
+  qqSupportTitle: '加入 QQ 交流群',
+  qqGuide: '用 QQ 掃碼或點擊下方按鈕加群。無法開啟時，複製群號，在 QQ 搜尋群組。',
+  qqJoin: '開啟 QQ 加群',
+  qqCopy: '複製群號',
+  qqCopied: '已複製群號，可貼到 QQ 搜尋。',
+  qqManual: '已選取群號，長按或用快速鍵複製。',
+  qqLabel: 'QQ 群',
+  qqTooltip: '加入 langcore-live2d-studio 交流群',
   discordLabel: 'Discord',
   discordTooltip: '加入 Discord',
   githubTooltip: '查看 GitHub 開源倉庫',
@@ -1311,6 +1380,18 @@ const EN: TranslationDict = {
   musicCustom: 'Custom music',
   musicUpload: 'Upload music',
   musicOff: 'Off',
+  musicPlay: 'Play',
+  musicPause: 'Pause',
+  musicReplace: 'Replace track',
+  musicStop: 'Stop',
+  musicSeek: 'Seek track position',
+  musicBeatGroove: 'Groove',
+  musicBeatTune: 'Groove settings',
+  musicBeatReset: 'Reset',
+  musicBeatIntensity: 'Groove intensity',
+  musicBeatFaceOverlay: 'Blend during face tracking',
+  musicBeatFaceOverlayHint: 'When off, music keeps playing without adding character motion during face tracking.',
+  musicBeatFaceMutedTag: 'Face',
   invalidBackground: "Cannot open this image. Try a PNG, JPEG or WebP file.",
   invalidMusic: "Cannot open this audio. Try an MP3 or WAV file.",
   playbackFailed: "Playback failed. Choose a track in Music to try again.",
@@ -1380,6 +1461,9 @@ const EN: TranslationDict = {
   obsSyncing: 'OBS Connected',
   obsFollowView: 'Follow View',
   obsLockView: 'Lock View',
+  obsPauseRender: 'Pause Studio drawing',
+  obsPauseRenderTip: 'While an OBS source is connected, Studio only computes and stops drawing, saving one render pass. Drawing resumes when OBS disconnects.',
+  obsRenderPausedBadge: 'Studio drawing is paused; the model is shown in OBS · Click to resume',
   iphoneBridgeLocalOnly: 'iPhone UDP bridge requires running locally via npm run dev / preview',
   toastIphoneNeedIp: 'Enter your iPhone LAN IP first',
   toastIphoneInvalidIp: 'Enter a valid IPv4 address (e.g. 192.168.1.105)',
@@ -1490,6 +1574,14 @@ const EN: TranslationDict = {
   sourceZip: 'Source',
   sourceReadme: 'Source README (text) · LangCore assets require credit and are non-commercial only',
   sourceZipHint: 'Download source ZIP · LangCore only · Credit required, non-commercial assets',
+  qqSupportTitle: 'Join the QQ group',
+  qqGuide: 'Scan with QQ or open the invite. If it doesn’t open, copy the number and search for the group in QQ.',
+  qqJoin: 'Open invite in QQ',
+  qqCopy: 'Copy group number',
+  qqCopied: 'Number copied. Paste it into QQ search.',
+  qqManual: 'Number selected. Long press or use the copy shortcut.',
+  qqLabel: 'QQ group',
+  qqTooltip: 'Join the langcore-live2d-studio QQ group',
   discordLabel: 'Discord',
   discordTooltip: 'Join the Discord server',
   githubTooltip: 'View GitHub Repository',
@@ -1727,6 +1819,18 @@ const JA: TranslationDict = {
   musicCustom: 'カスタム',
   musicUpload: '音楽をアップロード',
   musicOff: 'オフ',
+  musicPlay: '再生',
+  musicPause: '一時停止',
+  musicReplace: '曲を変更',
+  musicStop: '停止',
+  musicSeek: '再生位置を移動',
+  musicBeatGroove: 'リズム',
+  musicBeatTune: 'リズム設定',
+  musicBeatReset: 'リセット',
+  musicBeatIntensity: 'リズム強度',
+  musicBeatFaceOverlay: 'フェイストラッキング中も重ねる',
+  musicBeatFaceOverlayHint: 'オフにするとフェイストラッキング中は音楽のみ再生し、動きを重ねません。',
+  musicBeatFaceMutedTag: '顔優先',
   invalidBackground: "画像を開けません。PNG、JPEG、WebP でお試しください。",
   invalidMusic: "音声を開けません。MP3 または WAV でお試しください。",
   playbackFailed: "再生できません。「音楽」で曲を選び直してください。",
@@ -1796,6 +1900,9 @@ const JA: TranslationDict = {
   obsSyncing: 'OBS 接続中',
   obsFollowView: '構図連動',
   obsLockView: '構図固定',
+  obsPauseRender: 'メイン描画停止',
+  obsPauseRenderTip: 'OBS ソース接続中はメインウィンドウが計算のみ行い描画を止めます。OBS が切断されると自動で再開します。',
+  obsRenderPausedBadge: 'メインウィンドウの描画を停止中（映像は OBS に表示）· クリックで再開',
   iphoneBridgeLocalOnly: 'iPhone UDP 連携はローカルの npm run dev / preview で利用できます',
   toastIphoneNeedIp: '先に iPhone の LAN IP を入力してください',
   toastIphoneInvalidIp: '有効な IPv4 アドレスを入力してください',
@@ -1906,6 +2013,14 @@ const JA: TranslationDict = {
   sourceZip: 'ソース',
   sourceReadme: 'ソースの説明（テキスト）· 語核ちゃんの素材は要クレジット・商用利用禁止',
   sourceZipHint: 'ソース ZIP（語核ちゃんのみ）素材は要クレジット・商用利用禁止',
+  qqSupportTitle: 'QQ グループに参加',
+  qqGuide: 'QQ でコードを読み取るか、招待を開いてください。開けない場合は番号をコピーして QQ でグループを検索できます。',
+  qqJoin: 'QQ で招待を開く',
+  qqCopy: 'グループ番号をコピー',
+  qqCopied: '番号をコピーしました。QQ の検索欄に貼り付けてください。',
+  qqManual: '選択した番号を長押しするか、ショートカットでコピーしてください。',
+  qqLabel: 'QQ 群',
+  qqTooltip: 'langcore-live2d-studio の QQ グループに参加',
   discordLabel: 'Discord',
   discordTooltip: 'Discord サーバーに参加',
   githubTooltip: 'GitHub リポジトリを見る',
@@ -2143,6 +2258,18 @@ const KO: TranslationDict = {
   musicCustom: '사용자 음악',
   musicUpload: '음악 업로드',
   musicOff: '끄기',
+  musicPlay: '재생',
+  musicPause: '일시정지',
+  musicReplace: '트랙 변경',
+  musicStop: '정지',
+  musicSeek: '재생 위치 이동',
+  musicBeatGroove: '리듬',
+  musicBeatTune: '리듬 설정',
+  musicBeatReset: '초기화',
+  musicBeatIntensity: '리듬 강도',
+  musicBeatFaceOverlay: '얼굴 추적 중 함께 적용',
+  musicBeatFaceOverlayHint: '끄면 얼굴 추적 중에는 음악만 재생되고 캐릭터 움직임은 더해지지 않습니다.',
+  musicBeatFaceMutedTag: '얼굴 우선',
   invalidBackground: "이미지를 열 수 없어요. PNG, JPEG 또는 WebP 파일을 선택하세요.",
   invalidMusic: "오디오를 열 수 없어요. MP3 또는 WAV 파일을 선택하세요.",
   playbackFailed: "음악을 재생할 수 없어요. 음악 메뉴에서 다시 선택하세요.",
@@ -2212,6 +2339,9 @@ const KO: TranslationDict = {
   obsSyncing: 'OBS 연결됨',
   obsFollowView: '구도 연동',
   obsLockView: '구도 고정',
+  obsPauseRender: '메인 그리기 중지',
+  obsPauseRenderTip: 'OBS 소스가 연결된 동안 메인 창은 계산만 하고 그리지 않습니다. OBS 연결이 끊기면 자동으로 다시 그립니다.',
+  obsRenderPausedBadge: '메인 창 그리기 일시 중지됨(화면은 OBS에 표시) · 클릭하여 다시 시작',
   iphoneBridgeLocalOnly: 'iPhone UDP 브리지는 로컬 npm run dev / preview 실행 시 사용할 수 있습니다',
   toastIphoneNeedIp: '먼저 iPhone 로컬 IP를 입력하세요',
   toastIphoneInvalidIp: '유효한 IPv4 주소를 입력하세요',
@@ -2322,6 +2452,14 @@ const KO: TranslationDict = {
   sourceZip: '소스',
   sourceReadme: '소스 안내 (텍스트) · 랑코어 소재 출처 표기 필수, 상업적 이용 금지',
   sourceZipHint: '소스 ZIP 다운로드 (랑코어만 포함) · 캐릭터 소재는 출처 표기 필수, 상업적 이용 금지',
+  qqSupportTitle: 'QQ 그룹 참여',
+  qqGuide: 'QQ에서 코드를 스캔하거나 초대를 여세요. 열리지 않으면 번호를 복사해 QQ에서 그룹을 검색하세요.',
+  qqJoin: 'QQ에서 초대 열기',
+  qqCopy: '그룹 번호 복사',
+  qqCopied: '번호를 복사했어요. QQ 검색창에 붙여 넣으세요.',
+  qqManual: '선택된 번호를 길게 누르거나 단축키로 복사하세요.',
+  qqLabel: 'QQ 그룹',
+  qqTooltip: 'langcore-live2d-studio QQ 그룹 참여',
   discordLabel: 'Discord',
   discordTooltip: 'Discord 서버 참여',
   githubTooltip: 'GitHub 저장소 보기',

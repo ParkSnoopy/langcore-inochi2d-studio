@@ -75,6 +75,11 @@ import {
 } from './bridge/miniStagePip';
 import { Live2DPhysicsEngine } from './engine/physics';
 import { Live2DWebGLRenderer } from './engine/webglRenderer';
+import {
+  applyCursorGazeParams,
+  computeCursorGazeTargets,
+  stepCursorGaze,
+} from './engine/cursorGaze';
 import { AudioLipSyncAnalyzer, WebcamFaceTracker } from './engine/faceTracker';
 import { DeviceGyroTracker } from './engine/gyroTracker';
 import { IPhoneVtsTracker } from './engine/iphoneTracker';
@@ -103,7 +108,14 @@ const LazyHoloCardStage = lazy(() =>
   import('./components/HoloCardStage').then((m) => ({ default: m.HoloCardStage }))
 );
 const LazySarCardStage = lazy(() => import('./sarCard/SarCardStage'));
-import { useStudioMusic, validateMedia } from './hooks/useStudioMusic';
+import { useStudioMusic } from './hooks/useStudioMusic';
+import { validateMedia } from './hooks/validateMedia';
+import {
+  applyBeatGrooveToParams,
+  resolveFaceTrackingActive,
+  resolveModeGrooveScale,
+} from './engine/musicBeatGroove';
+import { MusicPlayerBar } from './components/MusicPlayerBar';
 import { TrackingDock } from './components/TrackingDock';
 import { InspectorPanel, type InspectorTab } from './components/InspectorPanel';
 import type { HeadAngles } from './components/headDirections';
@@ -119,7 +131,7 @@ import { INOCHI2D_EXPORT_COPY, type Inochi2DFormat } from './export/inochi2dExpo
 import { ShortcutHelpModal } from './components/ShortcutHelpModal';
 import { REGION_FEEDBACK_COPY, RegionFeedback } from './components/RegionFeedback';
 import { StudioQuickActions } from './components/StudioQuickActions';
-import { SourceNotice, StudioTools, ShareFallback } from './components/StudioTools';
+import { QQGroupDialog, SourceNotice, StudioTools, ShareFallback } from './components/StudioTools';
 import { filterParamDefinitionsForCapabilities } from './components/studioPanelModel';
 import { useStudioExtras } from './components/studioI18nExtras';
 import { useI18n } from './i18n/translations';
@@ -233,7 +245,12 @@ import {
   encodeParamValues,
   paramsArrayChanged,
   resolveObsDriverTier,
+  bankMirrorImpulse,
+  resolveMirrorExternalForce,
+  resolveObsLocalPhysics,
   resolveObsViewLock,
+  shouldResetMirrorPhysics,
+  toMirrorPhysicsConfig,
   type ObsBridgeMessage,
   type ObsBridgeStatus,
   type ObsLiveFrame,
@@ -453,6 +470,7 @@ function parseInitialQuery() {
   const sp = new URLSearchParams(window.location.search);
   const obsMode = sp.get('obs') === '1' || sp.get('obs') === 'true';
   const obsLockView = resolveObsViewLock(window.location.search);
+  const obsLocalPhysics = obsMode && resolveObsLocalPhysics(window.location.search);
   const holoCard =
     !obsMode && (sp.get('card') === '1' || sp.get('card') === 'true' || sp.get('holo') === '1');
   const rawCharParam = sp.get('char');
@@ -483,6 +501,7 @@ function parseInitialQuery() {
   return {
     obsMode,
     obsLockView,
+    obsLocalPhysics,
     explicitWebcam,
     explicitDemo,
     charId,
@@ -533,6 +552,8 @@ export function App() {
   const [sourceOpen, setSourceOpen] = useState(() =>
     Boolean(import.meta.env.VITE_SOURCE_ZIP) && new URLSearchParams(window.location.search).get('download') === 'source'
   );
+  const [groupOpen, setGroupOpen] = useState(false);
+  const handleOpenGroup = useCallback(() => setGroupOpen(true), []);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [manualShare, setManualShare] = useState<{ url: string; title: string; note?: string } | null>(null);
   const handleOpenTools = useCallback(() => {
@@ -567,6 +588,7 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [trackingMode, setTrackingMode] = useState<TrackingMode>(initialQueryRef.current.mode);
+  const [cursorEyesOnly, setCursorEyesOnly] = useState<boolean>(false);
   const [trackingSource, setTrackingSource] = useState<TrackingSource>(() => {
     let savedSource: string | null = null;
     try {
@@ -635,6 +657,7 @@ export function App() {
   const [obsBridgeStatus, setObsBridgeStatus] = useState<ObsBridgeStatus>(UNAVAILABLE_OBS_STATUS);
   const [obsBridgeChecked, setObsBridgeChecked] = useState(false);
   const [obsLockView, setObsLockView] = useState<boolean>(false);
+  const [obsPauseRender, setObsPauseRender] = useState<boolean>(false);
   const [obsStudioConnected, setObsStudioConnected] = useState<boolean>(false);
   const [pipSupported] = useState<boolean>(() => isDocumentPipSupported());
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
@@ -827,6 +850,7 @@ export function App() {
     setRegionFeedbackOpen(false);
     setMobileSheet(null);
     setToolsOpen(false);
+    setGroupOpen(false);
   }, []);
   const handleExitHoloCard = useCallback(() => {
     modeTransitionSeqRef.current++;
@@ -851,6 +875,7 @@ export function App() {
   const obsIsPrimaryRef = useRef<boolean>(true);
   const obsStudioConnectedRef = useRef<boolean>(false);
   const obsRemoteFrameRef = useRef<ObsLiveFrame | null>(null);
+  const obsMirrorImpulseRef = useRef({ x: 0, y: 0 });
   const obsLastFrameAtRef = useRef<number>(0);
   const obsSyncedPartStatesRef = useRef<ObsPartStateMap | null>(null);
   const obsLastAppliedKeysRef = useRef<{
@@ -875,6 +900,13 @@ export function App() {
   const obsEncodeFinalBufRef = useRef<number[]>([]);
   const obsEncodeControlBufRef = useRef<number[]>([]);
   const obsLastSentFinalRef = useRef<number[] | null>(null);
+  const obsPhysicsResetSeqRef = useRef<number>(0);
+  // Resets physics here and tells OBS sources that step their own physics to do the same.
+  const resetStagePhysics = useCallback(() => {
+    physicsRef.current.reset();
+    obsPhysicsResetSeqRef.current = Date.now();
+    obsLastSentFinalRef.current = null;
+  }, [physicsRef]);
   const obsLastSentControlRef = useRef<number[] | null>(null);
   const obsLastSentAtRef = useRef<number>(0);
   const obsStateSyncSeqRef = useRef<number>(0);
@@ -883,6 +915,7 @@ export function App() {
   const obsViewThrottleTimerRef = useRef<number | null>(null);
   const obsLastViewPushAtRef = useRef<number>(0);
   const obsLockViewRef = useRef<boolean>(false);
+  const obsPauseRenderRef = useRef<boolean>(false);
   const obsLockedViewRef = useRef<{ zoom: number; panX: number; panY: number } | null>(null);
   const agentDriverRef = useRef<AgentDriverEngine | null>(null);
 
@@ -891,12 +924,21 @@ export function App() {
   const targetExprRef = useRef<Partial<ParamValues> | null>(null);
   const liveParamsRef = useLazyRef(createDefaultParams);
   const cursorTargetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pointerClientRef = useRef<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
   useEffect(() => {
     regionFeedbackOpenRef.current = regionFeedbackOpen;
     // Face front while annotating, so the box lines up with the parts' rest positions.
-    if (regionFeedbackOpen) cursorTargetRef.current = { x: 0, y: 0 };
+    if (regionFeedbackOpen) {
+      pointerClientRef.current.active = false;
+      cursorTargetRef.current = { x: 0, y: 0 };
+    }
   }, [regionFeedbackOpen]);
   const cursorSmoothRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const cursorEyeSmoothRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const isDraggingRef = useRef(false);
   const dragStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
   const touchGestureRef = useRef<{
@@ -938,6 +980,8 @@ export function App() {
   mobileSheetRef.current = mobileSheet;
   const trackingModeRef = useRef(trackingMode);
   trackingModeRef.current = trackingMode;
+  const cursorEyesOnlyRef = useRef(cursorEyesOnly);
+  cursorEyesOnlyRef.current = cursorEyesOnly;
   const targetCharacterIdRef = useRef(targetCharacterId);
   targetCharacterIdRef.current = targetCharacterId;
   const trackingSourceRef = useRef(trackingSource);
@@ -1056,7 +1100,37 @@ export function App() {
   }, []);
 
   const {
-    bgmRef, musicFileRef, musicChoice, customMusicUrl, handleChangeMusic, handlePickMusic, handleMusicFile,
+    bgmRef,
+    musicFileRef,
+    beatGrooveRef,
+    musicChoice,
+    customMusicUrl,
+    musicTitle,
+    musicTrackKey,
+    musicPlaying,
+    musicTime,
+    musicDuration,
+    beatGrooveEnabled,
+    beatGrooveEnabledRef,
+    beatGrooveSettings,
+    beatGrooveSettingsRef,
+    beatGrooveBpm,
+    syncDetectedBpm,
+    handleChangeMusic,
+    handlePickMusic,
+    handleMusicFile,
+    handleToggleMusicPlay,
+    handleSeekMusic,
+    handleStopMusic,
+    handleToggleBeatGroove,
+    handleUpdateBeatGrooveSettings,
+    handleResetBeatGrooveSettings,
+    handleAudioPlay,
+    handleAudioPause,
+    handleAudioEnded,
+    handleAudioError,
+    handleAudioTimeUpdate,
+    handleAudioLoadedMetadata,
   } = useStudioMusic(isObsMode, showToast);
 
   const pushSharedControl = useCallback(
@@ -1161,7 +1235,7 @@ export function App() {
     setPartStates(clonePartStates(snap.partStates));
     setPhysicsConfig({ ...snap.physicsConfig });
     rangeEditRef.current = null;
-    physicsRef.current.reset();
+    resetStagePhysics();
     pushSharedControl({
       expressionId: snap.activeExpressionId,
       basePartVisibility: extractBaseVisibility(snap.partStates),
@@ -1209,6 +1283,7 @@ export function App() {
         rigUrl: c.rigUrl,
       })),
       trackingMode,
+      cursorEyesOnly,
       activeExpressionId,
       trackingConfig,
       physicsConfig,
@@ -1219,6 +1294,7 @@ export function App() {
     }),
     [
       activeExpressionId,
+      cursorEyesOnly,
       locale,
       manualParamsRef,
       physicsConfig,
@@ -1323,6 +1399,7 @@ export function App() {
   }, [
     activeExpressionId,
     buildPetSyncState,
+    cursorEyesOnly,
     exprPartOverrides,
     partStates,
     petStatus.open,
@@ -1464,6 +1541,7 @@ export function App() {
       rendererRef.current = null;
       cameraStartRef.current = null;
       trackerRef.current.stop();
+      gyroStartSeqRef.current += 1;
       gyroTrackerRef.current.stop();
       ++audioStartId.current;
       audioRef.current.stop();
@@ -1589,7 +1667,7 @@ export function App() {
           baseManifestRef.current = baseData;
           setManifest(data);
           setPartStates(initialParts);
-          physicsRef.current.reset();
+          resetStagePhysics();
           rangeEditRef.current = null;
           undoStackRef.current = [];
           redoStackRef.current = [];
@@ -1895,6 +1973,7 @@ export function App() {
       if (e.pointerType === 'touch') return;
       // While a feedback box is being drawn the model must hold still under it.
       if (regionFeedbackOpenRef.current) return;
+      pointerClientRef.current = { x: e.clientX, y: e.clientY, active: true };
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = -((e.clientY / window.innerHeight) * 2 - 1);
       cursorTargetRef.current = {
@@ -1955,8 +2034,20 @@ export function App() {
         setRenderOptions((p) => ({ ...p, zoom, panX, panY }));
       },
       setCursorTarget: (x: number, y: number) => {
+        pointerClientRef.current.active = false;
         cursorTargetRef.current = { x, y };
       },
+      getMusicStats: () => ({
+        ...beatGrooveRef.current.getAnalysisStats(),
+        detectedBpm: beatGrooveRef.current.getDetectedBpm(),
+        paused: Boolean(bgmRef.current?.paused ?? true),
+        ended: Boolean(bgmRef.current?.ended ?? false),
+        currentTime: bgmRef.current?.currentTime ?? 0,
+        duration: Number.isFinite(bgmRef.current?.duration ?? NaN) ? bgmRef.current!.duration : 0,
+        angleY: liveParamsRef.current.ParamAngleY,
+        angleZ: liveParamsRef.current.ParamAngleZ,
+        bodyAngleX: liveParamsRef.current.ParamBodyAngleX,
+      }),
     };
     return () => {
       delete win.__studioDemo;
@@ -2040,6 +2131,12 @@ export function App() {
     let uiSyncAccum = 0;
     let lastDetectedState = false;
     let hadLiveTelemetry = false;
+    let mirrorStepAt = -Infinity;
+    let mirrorPrevGapMs = 0;
+    let mirrorResetSeq = 0;
+    const mirrorForce: PhysicsExternalForce = { gravityX: 0, gravityY: 0, impulseX: 0, impulseY: 0 };
+    let mirrorConfigSource: PhysicsConfig | null = null;
+    let mirrorConfig: PhysicsConfig | null = null;
 
     const stepFrame = (now: number, isBackgroundTick = false) => {
       const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
@@ -2058,6 +2155,9 @@ export function App() {
         obsMirrorStreaming,
         isBackgroundTick,
         documentHidden: document.hidden,
+        // Holo Card and the mobile feedback view read the stage canvas, so they keep it drawn.
+        pauseMainRender:
+          obsPauseRenderRef.current && !holoCardOpenRef.current && !mobileFeedbackViewRef.current,
       });
       if (loopPolicy.skipFrame) {
         return;
@@ -2074,9 +2174,46 @@ export function App() {
           explicitDemo: initialQueryRef.current.explicitDemo,
         });
         if (obsTier === 'studio-mirror' && obsRemoteFrameRef.current) {
-          obsWasMirroringRef.current = true;
           const remoteFrame = obsRemoteFrameRef.current;
-          const mirroredFinal = decodeParamValues(remoteFrame.params, obsDecodedFinalRef.current);
+          let mirroredFinal = decodeParamValues(remoteFrame.params, obsDecodedFinalRef.current);
+          if (initialQueryRef.current.obsLocalPhysics) {
+            // Studio's pose already holds blink, breath and its own physics. Recompute only the
+            // physics outputs here, so they advance every OBS frame instead of every Studio frame.
+            const resetSeq = remoteFrame.physicsResetSeq;
+            const frameGapMs = now - mirrorStepAt;
+            if (
+              shouldResetMirrorPhysics({
+                wasMirroring: obsWasMirroringRef.current,
+                frameGapMs,
+                prevFrameGapMs: mirrorPrevGapMs,
+                resetSeq,
+                appliedResetSeq: mirrorResetSeq,
+              })
+            ) {
+              physicsRef.current.reset();
+              obsMirrorImpulseRef.current.x = obsMirrorImpulseRef.current.y = 0;
+            }
+            if (Number.isFinite(resetSeq)) mirrorResetSeq = Math.max(mirrorResetSeq, resetSeq as number);
+            mirrorPrevGapMs = frameGapMs;
+            mirrorStepAt = now;
+            if (mirrorConfigSource !== physicsConfigRef.current || !mirrorConfig) {
+              mirrorConfigSource = physicsConfigRef.current;
+              mirrorConfig = toMirrorPhysicsConfig(mirrorConfigSource);
+            }
+            mirroredFinal = physicsRef.current.update(
+              dt,
+              mirroredFinal,
+              mirrorConfig,
+              false,
+              resolveMirrorExternalForce(
+                remoteFrame.externalForce,
+                dt,
+                obsMirrorImpulseRef.current,
+                mirrorForce
+              )
+            );
+          }
+          obsWasMirroringRef.current = true;
           liveParamsRef.current = mirroredFinal;
 
           const baseOpts = renderOptionsRef.current;
@@ -2150,22 +2287,15 @@ export function App() {
       let externalForce: PhysicsExternalForce | undefined;
 
       if (mode === 'cursor') {
-        const cAlpha = 1 - Math.exp(-8.5 * dt);
-        cursorSmoothRef.current.x = lerp(cursorSmoothRef.current.x, cursorTargetRef.current.x, cAlpha);
-        cursorSmoothRef.current.y = lerp(cursorSmoothRef.current.y, cursorTargetRef.current.y, cAlpha);
-        const cx = cursorSmoothRef.current.x;
-        const cy = cursorSmoothRef.current.y;
-
-        working.ParamAngleX = cx * 24;
-        working.ParamAngleY = cy * 18;
-        working.ParamAngleZ = cx * -7.5;
-        working.ParamBodyAngleX = cx * 9.5;
-        working.ParamBodyAngleY = cy * 4.5;
-        working.ParamBodyAngleZ = cx * -5.5;
-        working.ParamEyeBallX = cx * 0.88;
-        working.ParamEyeBallY = cy * 0.75;
-        working.ParamArmL = -cx * 0.14 + cy * 0.08;
-        working.ParamArmR = cx * 0.14 + cy * 0.08;
+        const ptr = pointerClientRef.current;
+        const targets = computeCursorGazeTargets({
+          cursorTarget: cursorTargetRef.current,
+          pointerClient: ptr.active ? { x: ptr.x, y: ptr.y } : null,
+          eyeAnchor: ptr.active ? (rendererRef.current?.getEyeGazeAnchor() ?? null) : null,
+          eyesOnly: cursorEyesOnlyRef.current,
+        });
+        stepCursorGaze(cursorEyeSmoothRef.current, cursorSmoothRef.current, targets, dt);
+        applyCursorGazeParams(working, cursorEyeSmoothRef.current, cursorSmoothRef.current);
       } else if (mode === 'gyro' && gyroTrackerRef.current.isRunning()) {
         const gyroSample = gyroTrackerRef.current.step(
           dt,
@@ -2241,13 +2371,36 @@ export function App() {
       }
 
       if (audioActiveRef.current) {
-        const lip = audioRef.current.getMouthOpen();
-        if (lip > 0.03) {
+        const lip = audioRef.current.getMouthOpen({
+          dtSec: dt,
+          smoothing: trackingConfigRef.current.smoothing,
+          sensitivity: trackingConfigRef.current.mouthSensitivity,
+        });
+        if (lip > 0.001) {
           working.ParamMouthOpenY = Math.max(working.ParamMouthOpenY, lip);
         }
       }
 
       const isPetOpen = petOpenRef.current;
+
+      // Optional music beat/energy-adaptive groove (strictly off & zero-read when idle or face-blocked)
+      const faceTrackingActive = resolveFaceTrackingActive({
+        trackingMode: mode,
+        mockTrackingActive: Boolean(mockTrackingRef.current?.enabled),
+        webcamRunning: trackerRef.current.isRunning(),
+        iphoneReceiving: useIphoneNow,
+      });
+      const grooveSettings = beatGrooveSettingsRef.current;
+      if (faceTrackingActive && !grooveSettings.allowDuringFaceTracking) {
+        beatGrooveRef.current.suppressImmediate();
+        syncDetectedBpm(0);
+      } else if (!isObsMode && !isPetOpen) {
+        const grooveAllowed = beatGrooveEnabledRef.current;
+        const grooveScale = resolveModeGrooveScale(mode, faceTrackingActive, grooveSettings);
+        const groove = beatGrooveRef.current.sample(dt, grooveAllowed, grooveScale);
+        applyBeatGrooveToParams(working, groove, { faceTrackingActive, settings: grooveSettings });
+        syncDetectedBpm(grooveAllowed ? groove.detectedBpm : 0);
+      }
 
       // Speech synthesis viseme override takes priority over face/audio/manual mouth values
       if (!isPetOpen && speechEngine.sampleMouth(speechMouth, dt)) {
@@ -2330,12 +2483,13 @@ export function App() {
         }
       }
 
+      const mainForce = castActive && !cast.main.linked ? undefined : externalForce;
       const finalParams = physicsRef.current.update(
         dt,
         mainInput,
         physicsConfigRef.current,
         mainAutoBlink,
-        castActive && !cast.main.linked ? undefined : externalForce
+        mainForce
       );
       liveParamsRef.current = finalParams;
 
@@ -2358,6 +2512,12 @@ export function App() {
             params: encodedFinal,
             ...(encodedControl
               ? { control: encodedControl, allowAutoBlink, lookAtCursor }
+              : {}),
+            ...(obsPhysicsResetSeqRef.current > 0
+              ? { physicsResetSeq: obsPhysicsResetSeqRef.current }
+              : {}),
+            ...(mainForce
+              ? { externalForce: mainForce, externalForceDt: Math.round(dt * 1e5) / 1e5 }
               : {}),
             ts: Date.now(),
           });
@@ -2461,7 +2621,9 @@ export function App() {
           } else if (hadLiveTelemetry) {
             hadLiveTelemetry = false;
             lastDetectedState = false;
-            setTelemetry((prev) => (prev.error ? prev : IDLE_TELEMETRY));
+            setTelemetry((prev) =>
+              prev.error ? { ...IDLE_TELEMETRY, error: prev.error } : IDLE_TELEMETRY
+            );
           }
         }
       }
@@ -2564,6 +2726,9 @@ export function App() {
         trackingSourceRef.current = 'webcam';
         setTrackingSource('webcam');
       }
+      gyroStartSeqRef.current += 1;
+      gyroTrackerRef.current.stop();
+      setGyroActive(false);
       trackingModeRef.current = 'webcam';
       setWebcamRunning(true);
       setTrackingMode('webcam');
@@ -2577,7 +2742,7 @@ export function App() {
         setCameraStarting(false);
       }
     }
-  }, [isObsMode, showCameraError, showToast, t.cameraUnsupported, t.toastTrackingOn, trackerRef]);
+  }, [gyroTrackerRef, isObsMode, showCameraError, showToast, t.cameraUnsupported, t.toastTrackingOn, trackerRef]);
 
   const stopWebcam = useCallback((nextMode: TrackingMode = 'cursor') => {
     clearCamera();
@@ -2935,7 +3100,7 @@ export function App() {
   const handleResetPhysics = useCallback(() => {
     pushHistory(extras.resetPhysics);
     setPhysicsConfig({ ...DEFAULT_PHYSICS_CONFIG });
-    physicsRef.current.reset();
+    resetStagePhysics();
     showToast(extras.toastPhysicsReset, { canUndo: true });
   }, [extras.resetPhysics, extras.toastPhysicsReset, physicsRef, pushHistory, showToast]);
 
@@ -3025,10 +3190,10 @@ export function App() {
           })
           .then((res) => {
             if (gyroStartSeqRef.current !== seq) {
-              if (res.ok) gyroTrackerRef.current.stop();
               return;
             }
             if (!res.ok) {
+              if (res.reason === 'cancelled') return;
               setGyroActive(false);
               if (res.reason === 'insecure_context') {
                 showToast(t.toastGyroHttpsRequired);
@@ -3109,6 +3274,18 @@ export function App() {
       trackerRef,
     ]
   );
+
+  const handleToggleCursorEyesOnly = useCallback(() => {
+    if (trackingModeRef.current !== 'cursor') {
+      handleChangeMode('cursor');
+      setCursorEyesOnly(true);
+      showToast(extras.toastEyesOnlyOn);
+      return;
+    }
+    const next = !cursorEyesOnlyRef.current;
+    setCursorEyesOnly(next);
+    showToast(next ? extras.toastEyesOnlyOn : extras.toastEyesOnlyOff);
+  }, [extras.toastEyesOnlyOff, extras.toastEyesOnlyOn, handleChangeMode, showToast]);
 
   const handleStartPrivacyTracking = useCallback(() => {
     handleChangeTrackingSource('webcam');
@@ -3271,7 +3448,7 @@ export function App() {
       for (const def of defs) delete target[def.id];
       targetExprRef.current = Object.keys(target).length > 0 ? target : null;
     }
-    if (groupId === 'physics') physicsRef.current.reset();
+    if (groupId === 'physics') resetStagePhysics();
     setUiParams((prev) => {
       const next = { ...prev };
       for (const def of defs) next[def.id] = def.defaultValue;
@@ -3285,7 +3462,7 @@ export function App() {
     const def = createDefaultParams();
     manualParamsRef.current = def;
     targetExprRef.current = null;
-    physicsRef.current.reset();
+    resetStagePhysics();
     exprPartOverridesRef.current = {};
     setExprPartOverrides({});
     setActiveExpressionId('default');
@@ -3408,9 +3585,7 @@ export function App() {
       if (hadWebcam) {
         clearCamera();
       }
-      if (gyroTrackerRef.current.isRunning()) {
-        stopGyro(false);
-      }
+      stopGyro(false);
       if (hadAudio) {
         audioRef.current.stop();
         setAudioActive(false);
@@ -3549,6 +3724,7 @@ export function App() {
   ]);
 
   const handleMiniStageLookAt = useCallback((nx: number, ny: number) => {
+    pointerClientRef.current.active = false;
     cursorTargetRef.current = { x: nx, y: ny };
   }, []);
 
@@ -3558,6 +3734,11 @@ export function App() {
       try {
         const st = await iphoneTrackerRef.current.disconnectPhone();
         setIphoneStatus(st);
+        setTelemetry(IDLE_TELEMETRY);
+        showToast(t.toastIphoneDisconnected);
+      } catch {
+        const fallback = iphoneTrackerRef.current.getStatus();
+        setIphoneStatus({ ...fallback, connected: false, receiving: false, pps: 0 });
         setTelemetry(IDLE_TELEMETRY);
         showToast(t.toastIphoneDisconnected);
       } finally {
@@ -3704,6 +3885,25 @@ export function App() {
     setObsLockView(next);
   }, []);
 
+  const handleToggleObsPauseRender = useCallback(() => {
+    const next = !obsPauseRenderRef.current;
+    obsPauseRenderRef.current = next;
+    setObsPauseRender(next);
+  }, []);
+
+  // Mirrors the main-loop policy: the stage is frozen only while an OBS source receives frames.
+  const obsRenderPaused =
+    obsPauseRender &&
+    !isObsMode &&
+    obsBridgeStatus.available &&
+    obsBridgeStatus.obsCount > 0 &&
+    obsBridgeStatus.isPrimary !== false &&
+    !petStatus.open &&
+    !sarCardOpen &&
+    !miniStageOpen &&
+    !holoCardOpen &&
+    !mobileFeedback;
+
   const handleCopyObsUrl = useCallback(() => {
     const obsUrl = buildObsTransparentUrl({
       origin: window.location.origin,
@@ -3764,7 +3964,9 @@ export function App() {
             effectiveSource === 'iphone' &&
             !trackerRef.current.isRunning()
           ) {
-            setTelemetry((prev) => (prev.error ? prev : IDLE_TELEMETRY));
+            setTelemetry((prev) =>
+              prev.error ? { ...IDLE_TELEMETRY, error: prev.error } : IDLE_TELEMETRY
+            );
           }
         },
         onControl: (ctrl) => {
@@ -4101,6 +4303,9 @@ export function App() {
             void applyObsSnapshotRef.current(msg.state);
           } else if (msg.type === 'frame:params') {
             obsRemoteFrameRef.current = msg.frame;
+            if (initialQueryRef.current.obsLocalPhysics) {
+              bankMirrorImpulse(obsMirrorImpulseRef.current, msg.frame);
+            }
             obsLastFrameAtRef.current = performance.now();
           }
         },
@@ -4828,6 +5033,7 @@ export function App() {
       g.startPanY = renderOptionsRef.current.panY;
 
       if (trackingModeRef.current === 'cursor') {
+        pointerClientRef.current = { x: touch.clientX, y: touch.clientY, active: true };
         const nx = (touch.clientX / window.innerWidth) * 2 - 1;
         const ny = -((touch.clientY / window.innerHeight) * 2 - 1);
         cursorTargetRef.current = {
@@ -4855,6 +5061,7 @@ export function App() {
       const touch = e.touches[0];
       if (Math.hypot(touch.clientX - g.startX, touch.clientY - g.startY) > 12) g.lastTapTime = 0;
       if (trackingModeRef.current === 'cursor') {
+        pointerClientRef.current = { x: touch.clientX, y: touch.clientY, active: true };
         const nx = (touch.clientX / window.innerWidth) * 2 - 1;
         const ny = -((touch.clientY / window.innerHeight) * 2 - 1);
         cursorTargetRef.current = {
@@ -5106,6 +5313,9 @@ export function App() {
       } else if (lower === 'w') {
         e.preventDefault();
         setRenderOptions((p) => ({ ...p, showMeshWireframe: !p.showMeshWireframe }));
+      } else if (lower === 'e') {
+        e.preventDefault();
+        handleToggleCursorEyesOnly();
       } else if (lower === 'd') {
         e.preventDefault();
         handleToggleTheme();
@@ -5149,6 +5359,7 @@ export function App() {
     handleSelectCharacter,
     handleSelectExpression,
     handleToggleChrome,
+    handleToggleCursorEyesOnly,
     handleToggleInspector,
     handleToggleOutfitAccessories,
     handleToggleTheme,
@@ -5168,6 +5379,7 @@ export function App() {
     <StudioQuickActions
       onSource={() => setSourceOpen(true)}
       onSearch={handleOpenCommandPalette}
+      onOpenGroup={handleOpenGroup}
       onFeedback={canGiveFeedback ? (regionFeedbackOpen ? closeRegionFeedback : openFeedback) : undefined}
       feedbackLabel={REGION_FEEDBACK_COPY[locale].button}
       feedbackOpen={regionFeedbackOpen}
@@ -5284,6 +5496,8 @@ export function App() {
                 obsBridgeStatus={obsBridgeStatus}
                 obsLockView={obsLockView}
                 onToggleObsLockView={handleToggleObsLockView}
+                obsPauseRender={obsPauseRender}
+                onToggleObsPauseRender={handleToggleObsPauseRender}
               />
 
               <InspectorPanel
@@ -5339,6 +5553,8 @@ export function App() {
           onChangeSheet={setMobileSheet}
           trackingMode={trackingMode}
           onChangeMode={handleChangeMode}
+          cursorEyesOnly={cursorEyesOnly}
+          onToggleCursorEyesOnly={handleToggleCursorEyesOnly}
           gyroActive={gyroActive}
           onResetView={handleResetView}
           onOpenTools={handleOpenTools}
@@ -5432,10 +5648,32 @@ export function App() {
                 ? 0
                 : isSwitchingCharacter
                   ? 0.65
-                  : 1,
+                  : obsRenderPaused
+                    ? 0.35
+                    : 1,
             transform: isSwitchingCharacter ? 'scale(0.985)' : 'scale(1)',
           }}
         />
+
+        {obsRenderPaused && (
+          <button
+            type="button"
+            onClick={handleToggleObsPauseRender}
+            className="md3-interactive pointer-events-auto z-30 px-3 py-1.5 rounded-full text-[12px] font-medium cursor-pointer whitespace-nowrap"
+            style={{
+              position: 'fixed',
+              left: '50%',
+              top: 84,
+              transform: 'translateX(-50%)',
+              background: 'var(--md-sys-color-surface-container-high)',
+              color: 'var(--md-sys-color-on-surface)',
+              border: '1px solid var(--md-sys-color-outline-variant)',
+              boxShadow: 'var(--hig-shadow-md)',
+            }}
+          >
+            {t.obsRenderPausedBadge}
+          </button>
+        )}
 
         {transformFlashColor && (
           <div
@@ -5806,6 +6044,8 @@ export function App() {
           <DesktopModeCapsule
             trackingMode={trackingMode}
             onChangeMode={handleChangeMode}
+            cursorEyesOnly={cursorEyesOnly}
+            onToggleCursorEyesOnly={handleToggleCursorEyesOnly}
             faceDetected={telemetry.faceDetected}
             gyroActive={gyroActive}
           />
@@ -6058,7 +6298,17 @@ export function App() {
       />
       {!isObsMode && (
         <>
-          <audio ref={bgmRef} preload="auto" loop />
+          <audio
+            ref={bgmRef}
+            preload="auto"
+            loop
+            onPlay={(e) => handleAudioPlay(e.currentTarget)}
+            onPause={(e) => handleAudioPause(e.currentTarget)}
+            onEnded={(e) => handleAudioEnded(e.currentTarget)}
+            onError={(e) => handleAudioError(e.currentTarget)}
+            onTimeUpdate={(e) => handleAudioTimeUpdate(e.currentTarget)}
+            onLoadedMetadata={(e) => handleAudioLoadedMetadata(e.currentTarget)}
+          />
           <input
             ref={musicFileRef}
             type="file"
@@ -6069,9 +6319,42 @@ export function App() {
               e.target.value = '';
             }}
           />
+          {!petStatus.open &&
+            !holoCardOpen &&
+            !sarCardOpen &&
+            musicChoice !== 'off' &&
+            !(isMobile ? mobileChromeOff : desktopChromeOff) && (
+              <MusicPlayerBar
+                title={musicTitle}
+                trackKey={musicTrackKey}
+                playing={musicPlaying}
+                currentTime={musicTime}
+                duration={musicDuration}
+                beatGrooveEnabled={beatGrooveEnabled}
+                beatGrooveBpm={beatGrooveBpm}
+                beatGrooveSettings={beatGrooveSettings}
+                faceTrackingActive={resolveFaceTrackingActive({
+                  trackingMode,
+                  mockTrackingActive,
+                  webcamRunning,
+                  iphoneReceiving: iphoneStatus.receiving,
+                })}
+                isMobile={isMobile}
+                inspectorOpen={inspectorOpen}
+                mobileSheetOpen={mobileSheet !== null}
+                onTogglePlay={handleToggleMusicPlay}
+                onSeek={handleSeekMusic}
+                onReplaceTrack={handlePickMusic}
+                onToggleBeatGroove={handleToggleBeatGroove}
+                onUpdateBeatGrooveSettings={handleUpdateBeatGrooveSettings}
+                onResetBeatGrooveSettings={handleResetBeatGrooveSettings}
+                onStop={handleStopMusic}
+              />
+            )}
         </>
       )}
 
+      {groupOpen && !isObsMode && <QQGroupDialog onClose={() => setGroupOpen(false)} />}
       {sourceOpen && !isObsMode && <SourceNotice onClose={() => setSourceOpen(false)} />}
       {toolsOpen && !isObsMode && (
         <StudioTools
@@ -6093,6 +6376,7 @@ export function App() {
       {/* Command Palette (⌘K / Ctrl+K) */}
       {!isObsMode && commandPaletteOpen && (
         <CommandPalette
+          onOpenGroup={handleOpenGroup}
           capabilities={capabilities}
           onOpenEditor={handleOpenEditor}
           onClose={handleCloseCommandPalette}
