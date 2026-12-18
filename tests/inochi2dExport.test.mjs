@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { PNG } from 'pngjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -50,6 +53,51 @@ test('writeInpBinary writes valid Inochi2D v0.8.7 TRNSRTS + TEX_SECT container',
   assert.equal(off, bin.length);
 });
 
+test('rig generator exports a supplied nose and removes it on a nose-free rebuild', async t => {
+  const { parseRigManifest } = await import('../src/characters/parseRig.ts');
+  const { buildInochi2DPuppet } = await import('../src/export/inochi2dExport.ts');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nose-rig-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const layers = path.join(root, 'scratch/nb3_v3');
+  const out = path.join(root, 'model');
+  fs.mkdirSync(layers, { recursive: true });
+  const canvas = new PNG({ width: 864, height: 1152 });
+  canvas.data.fill(0);
+  const blank = PNG.sync.write(canvas);
+  for (const file of [
+    'langcore_live2d_front_model_1796781780819', 'part_back_hair_1796781983846',
+    'part_arms_sleeves_v2_1796783110666', 'part_front_hair_v3_1796782065067',
+    'part_cat_ears_1796781977883', 'part_features_neutral_1796781972904', 'part_expr_alt_1796781987800',
+  ]) fs.writeFileSync(path.join(root, `${file}.png`), blank);
+  for (const layer of ['body_inner', 'jacket_torso', 'shoulder_straps', 'skirt_pleated', 'hip_accessories',
+    'hair_bangs', 'hair_sides', 'face_earless', 'ears_only', 'mouth_pout_o', 'eyes_starry']) {
+    fs.writeFileSync(path.join(layers, `nb3_${layer}.png`), blank);
+  }
+  const run = () => spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts/process_rig.mjs')], {
+    env: { ...process.env, RIG_SRC_DIR: root, RIG_OUT_DIR: out }, encoding: 'utf8',
+  });
+  const source = path.join(layers, 'nb3_nose.png');
+  const texture = path.join(out, 'parts/nose.png');
+  canvas.data.fill(255, (304 * 864 + 431) * 4, (304 * 864 + 432) * 4);
+  fs.writeFileSync(source, PNG.sync.write(canvas));
+  for (const present of [true, false]) {
+    if (!present) fs.unlinkSync(source);
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    const raw = JSON.parse(fs.readFileSync(path.join(out, 'rig.json'), 'utf8'));
+    const manifest = parseRigManifest(raw, 'test-pack');
+    const puppet = buildInochi2DPuppet({ manifest, characterName: manifest.modelName });
+    assert.equal(collectParts(puppet.nodes).filter(p => p.name === 'nose').length, Number(present));
+    assert.equal(fs.existsSync(texture), present);
+    if (present) {
+      assert.deepEqual(raw.parts.find(p => p.id === 'nose').bounds, { x: 427, y: 300, w: 9, h: 9 });
+      fs.writeFileSync(source, blank);
+      assert.match(run().stderr, /Expected visible nose artwork/);
+      assert.ok(fs.existsSync(texture));
+    }
+  }
+});
+
 test('buildInochi2DPuppet converts public/model/rig.json into valid v0.8.7 puppet tree', async () => {
   const { parseRigManifest } = await import('../src/characters/parseRig.ts');
   const { buildInochi2DPuppet, INOCHI_VERSION, NO_TEXTURE, NO_THUMBNAIL } = await import(
@@ -71,8 +119,8 @@ test('buildInochi2DPuppet converts public/model/rig.json into valid v0.8.7 puppe
   assert.deepEqual(Object.keys(puppet).sort(), ['automation', 'meta', 'nodes', 'param', 'physics']);
 
   const parts = collectParts(puppet.nodes);
-  assert.equal(parts.length, 46);
-  assert.ok(!parts.some((part) => part.name === 'nose'));
+  assert.equal(parts.length, rawRig.parts.length);
+  assert.equal(parts.some(part => part.name === 'nose'), rawRig.parts.some(part => part.id === 'nose'));
 
   const uuidSet = new Set(parts.map((p) => p.uuid));
   assert.equal(uuidSet.size, parts.length);

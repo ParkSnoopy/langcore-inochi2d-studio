@@ -8,6 +8,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const SRC_DIR = process.env.RIG_SRC_DIR || process.argv[2] || '';
 if (!SRC_DIR) {
   console.error('Usage: RIG_SRC_DIR=/path/to/nb3-assets node scripts/process_rig.mjs [srcDir] [outModelDir]');
+  console.error('Optional: scratch/nb3_v3/nb3_nose.png on the master canvas over a nose-free face.');
   process.exit(1);
 }
 const NB3_V3_DIR = path.join(SRC_DIR, 'scratch', 'nb3_v3');
@@ -17,10 +18,6 @@ const SCRATCH_DIR = path.join(SRC_DIR, 'scratch');
 
 fs.mkdirSync(OUT_PARTS_DIR, { recursive: true });
 fs.mkdirSync(SCRATCH_DIR, { recursive: true });
-
-for (const f of fs.readdirSync(OUT_PARTS_DIR)) {
-  if (f.endsWith('.png')) fs.unlinkSync(path.join(OUT_PARTS_DIR, f));
-}
 
 function loadPngAbs(fullPath) {
   return removeGeminiWatermark(PNG.sync.read(fs.readFileSync(fullPath)));
@@ -380,6 +377,18 @@ const eyesStarry = loadPngAbs(path.join(NB3_V3_DIR, 'nb3_eyes_starry.png'));
 
 const W = master.width;
 const H = master.height;
+const nosePath = path.join(NB3_V3_DIR, 'nb3_nose.png');
+const nose = fs.existsSync(nosePath) ? loadPngAbs(nosePath) : null;
+if (nose && (nose.width !== W || nose.height !== H ||
+    !nose.data.some((value, i) => i % 4 === 3 && value > 6))) {
+  throw new Error(`Expected visible nose artwork on a ${W}x${H} canvas: ${nosePath}`);
+}
+
+// Validate inputs before removing the previous build, including any stale nose.
+for (const f of fs.readdirSync(OUT_PARTS_DIR)) {
+  if (f.endsWith('.png')) fs.unlinkSync(path.join(OUT_PARTS_DIR, f));
+}
+
 const MID_X = Math.round(W / 2);
 
 fs.copyFileSync(path.join(SRC_DIR, 'langcore_live2d_front_model_1796781780819.png'), path.join(OUT_MODEL_DIR, 'master_front.png'));
@@ -467,6 +476,16 @@ const mouthCenter = [(mouthBox.x + mouthBox.w / 2) / W, (mouthBox.y + mouthBox.h
 const headPivot = [0.5, 368 / H];
 const neckPivot = [0.5, 425 / H];
 
+const noseParts = [];
+if (nose) {
+  const texture = cropAndSave(nose, 'nose', 4);
+  const { x, y, w, h } = texture.rawBox;
+  noseParts.push({
+    id: 'nose', name: 'Nose', nameZh: '鼻尖', group: 'face', zIndex: 16,
+    pivot: [(x + w / 2) / W, (y + h / 2) / H], meshCols: 2, meshRows: 2, ...texture,
+  });
+}
+
 const parts = [
   // Back Hair & Rear Outfit Layers
   { id: 'back_hair', name: 'Back Hair (3-Step)', nameZh: '后发（三段摆锤）', group: 'hair', zIndex: 0, pivot: [0.5, 210 / H], meshCols: 16, meshRows: 14, ...saved.back_hair },
@@ -487,6 +506,7 @@ const parts = [
   { id: 'ear_R', name: 'Right Ear (NB3 Rear)', nameZh: '右耳（反视差景深）', group: 'head', zIndex: 13, pivot: [345 / W, 296 / H], meshCols: 4, meshRows: 4, ...saved.ear_R },
   { id: 'ear_L', name: 'Left Ear (NB3 Rear)', nameZh: '左耳（反视差景深）', group: 'head', zIndex: 14, pivot: [519 / W, 296 / H], meshCols: 4, meshRows: 4, ...saved.ear_L },
   { id: 'face_base', name: 'Earless Face (4x4 Bezier)', nameZh: '无耳脸部底模（四阶贝塞尔）', group: 'head', zIndex: 15, pivot: headPivot, meshCols: 14, meshRows: 14, ...saved.face_base },
+  ...noseParts,
 
   // Commercial 8-Layer Eye Jelly + Starry Sparkles per Eye
   { id: 'eye_R_sclera', name: 'Right Sclera (Mask)', nameZh: '右眼眼白（蒙版）', group: 'face', zIndex: 17, pivot: eyeR.center, meshCols: 8, meshRows: 4, ...saved.eye_R_sclera },
@@ -547,16 +567,17 @@ const manifest = {
 fs.writeFileSync(path.join(OUT_MODEL_DIR, 'rig.json'), JSON.stringify(manifest, null, 2));
 console.log(`Saved ${parts.length} TRUE Nano Banana 3 commercial Live2D parts and rig.json!`);
 
-// Verification composite: Left = Neutral 46-part assembly; Right = Starry Eyes + Pout O Mouth + Arms/Skirt/Straps shifted!
+// Verification composite: Left = Neutral assembly; Right = Starry Eyes + Pout O Mouth + Arms/Skirt/Straps shifted!
 const comp = createEmpty(W * 2, H);
 for (let i = 0; i < comp.data.length; i += 4) {
   comp.data[i] = 16; comp.data[i + 1] = 22; comp.data[i + 2] = 38; comp.data[i + 3] = 255;
 }
 
+const faceIds = ['face_base', ...noseParts.map(part => part.id)];
 const neutralIds = [
   'back_hair', 'ribbon_R', 'arm_R', 'arm_L', 'body_inner', 'neck_shadow',
   'skirt_pleated', 'jacket_torso', 'strap_R', 'strap_L', 'hip_pouch_ribbon_L',
-  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', 'face_base',
+  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', ...faceIds,
   'eye_R_sclera', 'eye_L_sclera', 'eye_R_iris', 'eye_L_iris',
   'eye_R_highlight_sub', 'eye_L_highlight_sub', 'eye_R_highlight_main', 'eye_L_highlight_main',
   'eye_R_lashes_lower', 'eye_L_lashes_lower', 'eye_R_lashes_upper', 'eye_L_lashes_upper',
@@ -573,7 +594,7 @@ for (const id of neutralIds) {
 const starIds = [
   'back_hair', 'ribbon_R', 'arm_R', 'arm_L', 'body_inner', 'neck_shadow',
   'skirt_pleated', 'jacket_torso', 'strap_R', 'strap_L', 'hip_pouch_ribbon_L',
-  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', 'face_base',
+  'cat_ear_R', 'cat_ear_L', 'ear_R', 'ear_L', ...faceIds,
   'eye_R_sclera', 'eye_L_sclera', 'eye_R_iris', 'eye_L_iris',
   'eye_R_starry', 'eye_L_starry',
   'eye_R_lashes_lower', 'eye_L_lashes_lower', 'eye_R_lashes_upper', 'eye_L_lashes_upper',
@@ -594,4 +615,4 @@ for (const id of starIds) {
 }
 
 fs.writeFileSync(path.join(SCRATCH_DIR, 'verify_commercial_v3.png'), PNG.sync.write(comp));
-console.log('Wrote 46-part verification composite to scratch/verify_commercial_v3.png');
+console.log(`Wrote ${parts.length}-part verification composite to scratch/verify_commercial_v3.png`);
