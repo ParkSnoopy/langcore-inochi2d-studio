@@ -1,4 +1,5 @@
 import { parseCreator } from '../characters/creator.ts';
+import { parseEllipseOriginX } from '../engine/eyeGazeConfig.ts';
 import {
   sanitizeExpressionList,
   sanitizePropSpec,
@@ -289,6 +290,7 @@ export function parseRemoteCharacterPack(
     const g = rawRender.eyeGaze;
     const num = (k: string, fb: number) => (typeof g[k] === 'number' && Number.isFinite(g[k] as number) ? (g[k] as number) : fb);
     eyeGaze = {
+      ellipseOriginX: parseEllipseOriginX(g.ellipseOriginX),
       irisX: num('irisX', 12),
       irisUpY: num('irisUpY', 9),
       irisDownY: num('irisDownY', 9),

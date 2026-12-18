@@ -5,6 +5,8 @@ import {
   DEFAULT_EYE_GAZE_LEGACY,
   LEGACY_STARRY_GAZE_X,
   LEGACY_STARRY_GAZE_Y,
+  gazeTravelScale,
+  parseEllipseOriginX,
   resolveEyeGazeConfig,
   resolveSideEyeGaze,
   resolveStarryEyeGazeX,
@@ -12,6 +14,18 @@ import {
 } from '../src/engine/eyeGazeConfig.ts';
 import { mirrorParams } from '../src/stage/castCore.ts';
 import { createDefaultParams } from '../src/types/live2d.ts';
+
+test('off-center gaze reaches both rims without overshooting diagonal corners', () => {
+  assert.equal(gazeTravelScale(1, 1), 1);
+  assert.equal(gazeTravelScale(0, 0, -0.3), 1);
+  for (const origin of [-0.3, 0, 0.3]) {
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [1, -1], [-1, 1]]) {
+      const scale = gazeTravelScale(x, y, origin);
+      assert.ok(Math.abs(Math.hypot(origin + x * scale, y * scale) - 1) < 1e-9);
+    }
+  }
+  for (const invalid of [-1, 1, NaN, '0']) assert.throws(() => parseEllipseOriginX(invalid));
+});
 
 test('resolveEyeGazeConfig returns layered defaults for independent-pupil eyes without pack override', () => {
   const layered = resolveEyeGazeConfig(undefined, true);

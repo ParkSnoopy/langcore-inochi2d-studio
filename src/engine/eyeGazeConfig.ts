@@ -1,5 +1,21 @@
 import type { EyeGazeConfig } from '../characters/types.ts';
 
+export function parseEllipseOriginX(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !(value > -1 && value < 1)) {
+    throw new Error('render.eyeGaze.ellipseOriginX must be between -1 and 1');
+  }
+  return value;
+}
+
+/** Distance from (originX, 0) to the unit circle along the input ray. */
+export function gazeTravelScale(x: number, y: number, originX?: number): number {
+  if (originX === undefined || (x === 0 && y === 0)) return 1;
+  const length = Math.hypot(x, y);
+  const projection = originX * x / length;
+  return (Math.sqrt(1 - originX * originX + projection * projection) - projection) / Math.max(1, length);
+}
+
 export const DEFAULT_EYE_GAZE_LEGACY: Readonly<EyeGazeConfig> = {
   irisX: 9.5,
   irisUpY: 6.5,

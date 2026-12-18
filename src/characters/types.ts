@@ -18,6 +18,8 @@ export interface CharacterPackCopy {
 }
 
 export interface EyeGazeConfig {
+  /** Resting X for the screen-right eye; mirrored for screen-left. Omit for independent axes. */
+  ellipseOriginX?: number;
   irisX: number;
   irisUpY: number;
   irisDownY: number;
@@ -167,6 +169,8 @@ export interface RigBustConfig {
 export interface ParsedRigManifest {
   readonly faceTurn?: {
     readonly chinHeight: number;
+    /** Blend from a shared shallow surface (0) to independent layer projection (1, default). */
+    readonly layerParallax?: number;
     readonly neckJoin?: readonly [number, number];
   };
   readonly schema: 2;

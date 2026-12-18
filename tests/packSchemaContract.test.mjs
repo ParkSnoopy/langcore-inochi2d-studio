@@ -118,6 +118,43 @@ function makeNonZeroGrid16(dx, dy) {
   return { dx: new Array(16).fill(dx), dy: new Array(16).fill(dy) };
 }
 
+test('hanging arm joints are ordered inside the sleeve and invalidate cached meshes', () => {
+  const raw = createSyntheticRig();
+  const arm = { ...raw.parts[1], id: 'arm_R', pivot: [512, 600] };
+  raw.parts.push(arm);
+  const parse = () => parseRigManifest(raw, 'synthetic');
+  const rigid = parse();
+  arm.armJoints = { elbow: [490, 820] };
+  const bent = parse();
+  assert.notEqual(bent.contentHash, rigid.contentHash);
+  arm.armJoints.wrist = [480, 1050];
+  const free = parse();
+  assert.notEqual(free.contentHash, bent.contentHash);
+  assert.deepEqual(free.parts.find(p => p.id === arm.id).armJoints, arm.armJoints);
+  for (const bad of [[490, 800], [900, 1000], [490, NaN], [490]]) {
+    arm.armJoints.wrist = bad;
+    assert.throws(parse, /armJoints/);
+  }
+});
+
+test('face turn layer parallax is independent of nine-axis controls', () => {
+  const raw = createSyntheticRig();
+  raw.faceTurn = { chinHeight: 1 };
+  const original = parseRigManifest(raw, 'synthetic');
+  const parse = (layerParallax) => parseRigManifest({
+    ...raw, faceTurn: { ...raw.faceTurn, layerParallax },
+  }, 'synthetic');
+  for (const value of [0, 0.4, 1]) {
+    const rig = parse(value);
+    assert.equal(rig.faceTurn.layerParallax, value);
+    assert.equal(rig.capabilities.head9Axis, false);
+    assert.notEqual(rig.contentHash, original.contentHash);
+  }
+  for (const value of [-0.1, 1.1, '0', null, NaN]) {
+    assert.throws(() => parse(value), /faceTurn\.layerParallax/);
+  }
+});
+
 test('mutating every optional rig.json root and Live2DPartMeta field changes contentHash', () => {
   const baseRaw = createSyntheticRig();
   const baseManifest = parseRigManifest(baseRaw, 'synthetic');

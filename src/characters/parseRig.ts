@@ -7,7 +7,7 @@ import type {
   RigCapabilities,
 } from './types';
 import { normalizeManifestPartOpacity } from '../engine/eyeLayerOpacity.ts';
-import { isHead9AxisEligiblePart, isTailPartId } from '../engine/partRole.ts';
+import { classifyPartRole, isHead9AxisEligiblePart, isTailPartId, PartRole } from '../engine/partRole.ts';
 import {
   HEAD_9_AXIS_GROUP_IDS,
   HEAD_9_AXIS_POSE_KEYS,
@@ -680,11 +680,18 @@ export function parseRigManifest(
       raw.faceTurn.chinHeight >= 0.5 && raw.faceTurn.chinHeight <= 1.5
     ? {
         chinHeight: raw.faceTurn.chinHeight,
+        layerParallax: raw.faceTurn.layerParallax === undefined
+          ? undefined
+          : asNumber(raw.faceTurn.layerParallax, 'faceTurn.layerParallax'),
         neckJoin: raw.faceTurn.neckJoin === undefined
           ? undefined
           : asPair(raw.faceTurn.neckJoin, 'faceTurn.neckJoin'),
       }
     : undefined;
+
+  if (faceTurn?.layerParallax !== undefined && (faceTurn.layerParallax < 0 || faceTurn.layerParallax > 1)) {
+    throw new Error('Invalid "faceTurn.layerParallax": expected a number in [0, 1]');
+  }
 
   const rawHead = asPair(raw.headPivot, 'headPivot');
   const headPivot: [number, number] =
@@ -785,6 +792,25 @@ export function parseRigManifest(
     if (typeof entry.clipBy === 'string' && entry.clipBy.length > 0) {
       meta.clipBy = entry.clipBy;
     }
+    if (entry.armJoints !== undefined) {
+      const joints = entry.armJoints;
+      if (!isRecord(joints) || classifyPartRole(meta).role !== PartRole.ARM_LIMB) {
+        throw new Error(`Invalid armJoints on part "${id}"`);
+      }
+      const joint = (key: 'elbow' | 'wrist', parentY: number) => {
+        const value = joints[key];
+        const field = `parts[${idx}].armJoints.${key}`;
+        const [x, y] = asPair(value, field);
+        if (!Array.isArray(value) || value.length !== 2 || x < bounds.x || x > bounds.x + bounds.w ||
+            y <= parentY || y < bounds.y || y >= bounds.y + bounds.h) {
+          throw new Error(`Invalid ${field}: expected a point inside the arm below its parent`);
+        }
+        return [x, y] as [number, number];
+      };
+      const elbow = joint('elbow', pivotPx[1]);
+      meta.armJoints = { elbow };
+      if (joints.wrist !== undefined) meta.armJoints.wrist = joint('wrist', elbow[1]);
+    }
     if (entry.grip !== undefined) {
       const grip = entry.grip;
       if (!isRecord(grip) || !Array.isArray(grip.at) || grip.at.length !== 2) {
@@ -877,7 +903,7 @@ export function parseRigManifest(
     parts
       .map(
         (p) =>
-          `${p.id}:${p.group}:${p.zIndex}:${p.bounds.x},${p.bounds.y},${p.bounds.w},${p.bounds.h}:${p.pivot[0].toFixed(1)},${p.pivot[1].toFixed(1)}:${p.meshCols}x${p.meshRows}:${p.src}:${p.clipBy ?? ''}${p.grip ? `:${p.grip.part}@${p.grip.at.join(',')}` : ''}${p.angleOpacity ? `:ao(${fingerprintPartAngleOpacity(p.angleOpacity)})` : ''}${p.zShiftByAngleX ? `:zs(${p.zShiftByAngleX.neg},${p.zShiftByAngleX.pos},${p.zShiftByAngleX.threshold})` : ''}${p.physicsScale !== undefined ? `:ps(${p.physicsScale})` : ''}${p.attach ? `:att(${p.attach})` : ''}${p.overBangs === false ? ':ob(0)' : ''}`
+          `${p.id}:${p.group}:${p.zIndex}:${p.bounds.x},${p.bounds.y},${p.bounds.w},${p.bounds.h}:${p.pivot[0].toFixed(1)},${p.pivot[1].toFixed(1)}:${p.meshCols}x${p.meshRows}:${p.src}:${p.clipBy ?? ''}${p.armJoints ? `:arm(${p.armJoints.elbow.join(',')};${p.armJoints.wrist?.join(',') ?? ''})` : ''}${p.grip ? `:${p.grip.part}@${p.grip.at.join(',')}` : ''}${p.angleOpacity ? `:ao(${fingerprintPartAngleOpacity(p.angleOpacity)})` : ''}${p.zShiftByAngleX ? `:zs(${p.zShiftByAngleX.neg},${p.zShiftByAngleX.pos},${p.zShiftByAngleX.threshold})` : ''}${p.physicsScale !== undefined ? `:ps(${p.physicsScale})` : ''}${p.attach ? `:att(${p.attach})` : ''}${p.overBangs === false ? ':ob(0)' : ''}`
       )
       .join('|'),
   ].join('#');

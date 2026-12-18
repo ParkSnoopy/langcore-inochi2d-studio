@@ -121,6 +121,8 @@ export interface Live2DPartMeta {
   clipBy?: string;
   /** Keeps this part's `at` point (canvas px) locked onto the live position of the same point on `part`. */
   grip?: PartGrip;
+  /** Rest-space joints (canvas px) for a hanging arm. Omit wrist to keep a held prop rigid. */
+  armJoints?: { elbow: [number, number]; wrist?: [number, number] };
   /** Optional smooth opacity ramp driven by ParamAngleX / ParamAngleY (active when 9-axis head is active). */
   angleOpacity?: PartAngleOpacity;
   /** Optional yaw-driven zIndex offset so far-side ears/hair tuck behind the face on large turns. */

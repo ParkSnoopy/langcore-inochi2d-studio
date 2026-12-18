@@ -53,6 +53,7 @@ import {
   type TonguePassPlan,
 } from './tongueOut';
 import {
+  gazeTravelScale,
   resolveEyeGazeConfig,
   resolveSideEyeGaze,
   resolveStarryEyeGazeX,
@@ -323,6 +324,7 @@ function sampleTable(t: readonly number[], f: number): number {
 }
 
 class SkullSurface {
+  private layerParallax = 1;
   chin = 1;
   mouth = 0.6;
   eyeAngle = 0;
@@ -426,6 +428,7 @@ class SkullSurface {
     this.c = Math.cos(angle);
     this.s = Math.sin(angle);
     this.chin = m.faceTurn?.chinHeight ?? 1;
+    this.layerParallax = m.faceTurn?.layerParallax ?? 1;
     this.mouth = Math.max(0.35, ((m.mouthCenter[1]-this.cy)*this.c -
         (m.mouthCenter[0]-this.cx)*this.s)/span);
     this.eyeAngle = angle;
@@ -454,7 +457,7 @@ class SkullSurface {
     const v = (-(x-this.cx)*this.s + (y-this.cy)*this.c)/this.size;
     this.offset(u, v, role, feature);
     let du = this.du;
-    const dv = this.dv;
+    let dv = this.dv;
     const p = this.profile;
     // Blush is paint on the cheek: it narrows with the face instead of spilling past it.
     const faceRole = role === PartRole.FACE_BASE || role === PartRole.FACE_EXTRA || role === PartRole.BLUSH;
@@ -499,6 +502,22 @@ class SkullSurface {
         corr *= (1 - this.smooth(outside / 0.6)) * (1 - this.smooth((v - p.bot) / 0.5));
       }
       du += corr;
+    }
+    // Closely cropped layers need the same displacement at their seams. Use a
+    // shallow dome in eye spans, fading out past the jaw and the crown.
+    if (this.layerParallax < 1) {
+      const height = v / this.chin;
+      const dome = Math.max(0, 1 - 0.42 * u * u - 0.44 * height * height);
+      const sharedU = 0.31 * this.sinX * dome + this.pivotU;
+      const sharedV = -0.49 * this.sinY * dome;
+      // Pin the overlapping fringe and side locks at the temples, but let
+      // the free lengths and the center of the fringe keep their own motion.
+      const temple = role === PartRole.HAIR_BANGS || role === PartRole.HAIR_SIDE
+        ? this.smooth((Math.abs(u) - 0.6) / 0.45) * (1 - this.smooth((Math.abs(height) - 0.4) / 0.7))
+        : 0;
+      const separation = this.layerParallax * (1 - temple * this.smooth(2 * (1 - this.layerParallax)));
+      du = sharedU + (du - sharedU) * separation;
+      dv = sharedV + (dv - sharedV) * separation;
     }
     this.x = x + (du*this.c-dv*this.s)*this.size;
     this.y = y + (du*this.s+dv*this.c)*this.size;
@@ -1518,6 +1537,10 @@ export class Live2DWebGLRenderer {
   private fMouthShiftX = 0;
   private fTailTravelActive = false;
   private fTimeSec = 0;
+  private armTime = NaN;
+  private followL = 0;
+  private followR = 0;
+  private articulatedArms = false;
   private fBustActive = false;
   private fBustDX = 0;
   private fBustDY = 0;
@@ -1752,6 +1775,8 @@ export class Live2DWebGLRenderer {
       p.bufferDirty = true;
     }
     this.manifest = incomingManifest;
+    this.articulatedArms = incomingManifest.parts.some(p => p.armJoints !== undefined);
+    this.armTime = NaN;
     this.expression = expressionFrame(incomingManifest);
     this.renderConfig = entry.renderConfig;
     this.hasIndependentPupilsL = entry.hasIndependentPupilsL;
@@ -2246,6 +2271,21 @@ export class Live2DWebGLRenderer {
       }
     }
     this.hasVisibleAnimatedProp = anyAnimProp;
+  }
+
+  private advanceArms(p: ParamValues, time: number): boolean {
+    if (!this.articulatedArms) return false;
+    const dt = time - this.armTime;
+    this.armTime = time;
+    const moving = this.followL !== p.ParamArmL || this.followR !== p.ParamArmR;
+    if (!moving) return false;
+    // A short, frame-rate independent follow-through. Snap on load or after a pause.
+    const keep = dt >= 0 && dt < 0.5 ? Math.exp(-dt / 0.095) : 0;
+    this.followL = p.ParamArmL + (this.followL - p.ParamArmL) * keep;
+    this.followR = p.ParamArmR + (this.followR - p.ParamArmR) * keep;
+    if (Math.abs(this.followL - p.ParamArmL) < 0.0001) this.followL = p.ParamArmL;
+    if (Math.abs(this.followR - p.ParamArmR) < 0.0001) this.followR = p.ParamArmR;
+    return true;
   }
 
   private shouldDeformFrame(p: ParamValues): boolean {
@@ -2870,6 +2910,15 @@ export class Live2DWebGLRenderer {
     this.fEyeGazeLY = resolveSideEyeGaze(p.ParamEyeBallY, p.ParamEyeBallDiffY, true);
     this.fEyeGazeRX = resolveSideEyeGaze(p.ParamEyeBallX, p.ParamEyeBallDiffX, false);
     this.fEyeGazeRY = resolveSideEyeGaze(p.ParamEyeBallY, p.ParamEyeBallDiffY, false);
+    const origin = this.renderConfig.eyeGaze?.ellipseOriginX;
+    if (origin !== undefined) {
+      const left = gazeTravelScale(this.fEyeGazeLX, this.fEyeGazeLY, origin);
+      const right = gazeTravelScale(this.fEyeGazeRX, this.fEyeGazeRY, -origin);
+      this.fEyeGazeLX *= left;
+      this.fEyeGazeLY *= left;
+      this.fEyeGazeRX *= right;
+      this.fEyeGazeRY *= right;
+    }
     this.fStarry = Math.max(0, Math.min(1, p.ParamEyeStarry));
     this.fMouthTongueOut = Number.isFinite(p.ParamMouthTongueOut)
       ? Math.max(0, Math.min(1, p.ParamMouthTongueOut))
@@ -3229,6 +3278,12 @@ export class Live2DWebGLRenderer {
     const armH = isLeftArm
       ? anchors.hasArmL ? anchors.armLH : Math.max(1, b.h)
       : anchors.hasArmR ? anchors.armRH : Math.max(1, b.h);
+    const joints = part.meta.armJoints;
+    const armDrive = isLeftArm ? -p.ParamArmL : p.ParamArmR;
+    const shoulderSwing = (breath - 0.5) * 0.048 * (isLeftArm ? -1 : 1) - p.ParamSkirtSway * 0.058;
+    // samplePose uses time zero and should return a settled pose without advancing live physics.
+    const follow = timeSec === 0 ? armDrive : isLeftArm ? -this.followL : this.followR;
+    const elbowSwing = joints ? follow * 0.18 + shoulderSwing * 0.45 - p.ParamRibbonSway * 0.035 : 0;
 
     const sideParentRootX = isLeftPart
       ? anchors.hasSideHairL ? anchors.sideHairLRootX : rootX
@@ -3532,16 +3587,29 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.ARM_LIMB: {
-          // All arm sub-parts (arm, puff, cuff, hand) share the exact shoulder pivot & armV!
-          const armParam = isLeftArm ? p.ParamArmL : p.ParamArmR;
-          const breathSwing = (breath - 0.5) * 0.048 * (isLeftArm ? -1 : 1);
-          const physicsSwing = -p.ParamSkirtSway * 0.058;
-          const manualSwing = armParam * 0.25 * (isLeftArm ? -1 : 1);
-          const armV = Math.max(0, Math.min(1, (by0 - armTopY) / armH));
-          const cuffWeight = Math.pow(armV, 1.65);
-          x += p.ParamRibbonSway * 9.5 * cuffWeight;
-
-          this.rotate2DInPlace(x, y, armShX, armShY, breathSwing + physicsSwing + manualSwing);
+          if (joints) {
+            // Compose from the hand back to the shoulder. Only the joint bands flex;
+            // vertices beyond each band receive the same rigid rotation.
+            const { elbow, wrist } = joints;
+            if (wrist) {
+              const band = (wrist[1] - elbow[1]) * 0.14;
+              const weight = smoothstep01(wrist[1] - band, wrist[1] + band, by0);
+              const swing = -armDrive * 0.12 + (follow - armDrive) * 0.06 + p.ParamRibbonSway * 0.08;
+              this.rotate2DInPlace(x, y, wrist[0], wrist[1], swing * weight);
+              x = this.tmpX;
+              y = this.tmpY;
+            }
+            // Spread the bend up the sleeve, leaving the forearm clear for rigid props.
+            const upper = elbow[1] - armShY;
+            const weight = smoothstep01(elbow[1] - upper * 0.44, elbow[1] + upper * 0.16, by0);
+            this.rotate2DInPlace(x, y, elbow[0], elbow[1], elbowSwing * weight);
+            x = this.tmpX;
+            y = this.tmpY;
+          } else {
+            const armV = Math.max(0, Math.min(1, (by0 - armTopY) / armH));
+            x += p.ParamRibbonSway * 9.5 * Math.pow(armV, 1.65);
+          }
+          this.rotate2DInPlace(x, y, armShX, armShY, shoulderSwing + armDrive * (joints ? 0.11 : 0.25));
           const armLocalX = this.tmpX - armShX;
           const armLocalY = this.tmpY - armShY;
 
@@ -4576,7 +4644,8 @@ export class Live2DWebGLRenderer {
     if (head9AxisChanged) {
       this.lastHead9AxisActive = active9Axis;
     }
-    const frameChanged = this.shouldDeformFrame(params) || head9AxisChanged;
+    const armsMoving = this.advanceArms(params, timeSec);
+    const frameChanged = this.shouldDeformFrame(params) || head9AxisChanged || armsMoving;
 
     let anyDirty = frameChanged;
     if (!anyDirty) {

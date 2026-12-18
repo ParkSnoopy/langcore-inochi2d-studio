@@ -1,4 +1,5 @@
 import { parseCreator } from './creator';
+import { parseEllipseOriginX } from '../engine/eyeGazeConfig';
 import {
   parseExpressionSpec,
   parsePropSpec,
@@ -87,6 +88,7 @@ function parseCharacterPack(raw: unknown, sourcePath: string): CharacterPack {
     }
     const gaze = raw.render.eyeGaze;
     eyeGaze = {
+      ellipseOriginX: parseEllipseOriginX(gaze.ellipseOriginX),
       irisX: asNumber(gaze.irisX, `${sourcePath}.render.eyeGaze.irisX`),
       irisUpY: asNumber(gaze.irisUpY, `${sourcePath}.render.eyeGaze.irisUpY`),
       irisDownY: asNumber(gaze.irisDownY, `${sourcePath}.render.eyeGaze.irisDownY`),
