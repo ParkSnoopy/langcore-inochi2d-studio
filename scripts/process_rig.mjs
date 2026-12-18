@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { PNG } from 'pngjs';
+import { removeGeminiWatermark } from './rigkit/index.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = process.env.RIG_SRC_DIR || process.argv[2] || '';
@@ -22,7 +23,7 @@ for (const f of fs.readdirSync(OUT_PARTS_DIR)) {
 }
 
 function loadPngAbs(fullPath) {
-  return PNG.sync.read(fs.readFileSync(fullPath));
+  return removeGeminiWatermark(PNG.sync.read(fs.readFileSync(fullPath)));
 }
 
 function createEmpty(w, h) {

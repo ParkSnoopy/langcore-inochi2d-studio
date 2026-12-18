@@ -300,10 +300,52 @@ export function chromaKeyGreen(src) {
   return out;
 }
 
+// Horizontal spans of the native 48px Gemini sparkle, from its tip to the
+// middle, including the antialiased edge. The lower half mirrors the upper.
+const SPARKLE_WIDTHS = [2, 4, 4, 4, 6, 6, 8, 8, 10, 10, 12, 14, 16, 16, 18, 20, 24, 26, 28, 32, 36, 40, 46, 48];
+
+/** Return the original on uncertainty, otherwise a copy with just the isolated mark cleared. */
+export function removeGeminiWatermark(src) {
+  const { width, height } = src;
+  // Original sheets have a 96px inset. Cropping a part can change either margin.
+  const size = Math.min(160, Math.floor(width / 4), Math.floor(height / 4));
+  if (size < 50) return src;
+  const corner = createEmpty(size, size);
+  PNG.bitblt(src, corner, width - size, height - size, size, size, 0, 0);
+
+  // Some downloads contain scattered alpha 1–3 noise. Leave it untouched.
+  const matches = findConnectedComponents(corner, 4).filter(({ minX, maxX, minY, maxY, pixels }) => {
+    if (minX === 0 || minY === 0 || maxX === size - 1 || maxY === size - 1) return false;
+    if (maxX - minX !== 47 || maxY - minY !== 47 || pixels.length !== 876) return false;
+    let solid = 0;
+    for (const p of pixels) {
+      const x = p % size - minX, y = Math.floor(p / size) - minY;
+      if (Math.abs(x - 23.5) >= SPARKLE_WIDTHS[Math.min(y, 47 - y)] / 2) return false;
+      const i = p * 4, a = corner.data[i + 3];
+      // Unpremultiplication magnifies rounding on faint edges. Allow one
+      // channel step of error relative to white at the pixel's opacity.
+      const minChannel = Math.min(corner.data[i], corner.data[i + 1], corner.data[i + 2]);
+      if (a > 79 || (255 - minChannel) * a > 255) return false;
+      if (a >= 75) solid++;
+    }
+    // The white center has 30% opacity. Reject artwork touching or covering it.
+    return solid === 744;
+  });
+  if (matches.length !== 1) return src;
+
+  const out = new PNG({ width, height });
+  src.data.copy(out.data);
+  for (const p of matches[0].pixels) {
+    const i = ((height - size + Math.floor(p / size)) * width + width - size + p % size) * 4;
+    out.data.fill(0, i, i + 4);
+  }
+  return out;
+}
+
 /**
  * Turn one Nano Banana 3 layer sheet into an RGBA layer.
  *
- * mode 'auto' (default): sheets with real alpha pass through untouched (a copy, never re-keyed);
+ * mode 'auto' (default): copy native alpha without re-keying, excluding isolated Gemini marks;
  *   opaque sheets go through chromaKeyGreen. A painted checkerboard throws, because keying it
  *   would bake the grid into the part.
  * mode 'native': require real alpha, throw otherwise.
@@ -312,6 +354,8 @@ export function chromaKeyGreen(src) {
 export function extractLayerAlpha(src, { mode = 'auto', minTransparentRatio = 0.01, label = 'sheet' } = {}) {
   if (mode === 'chroma') return chromaKeyGreen(src);
   if (hasNativeAlpha(src, { minTransparentRatio })) {
+    const cleaned = removeGeminiWatermark(src);
+    if (cleaned !== src) return cleaned;
     const out = new PNG({ width: src.width, height: src.height });
     src.data.copy(out.data);
     return out;
@@ -1165,13 +1209,16 @@ export function splitAiEyeLayers({
   const W = sclera.width;
   const H = sclera.height;
   const fallbackSx = Math.round(splitX ?? W * 0.5);
+  const layers = new Map();
+  for (const layer of [sclera, iris, highlights, lashesUpper, lashesLower, closed, brow]) {
+    if (layer && !layers.has(layer)) layers.set(layer, removeGeminiWatermark(layer));
+  }
 
   const findEyeMidlineX = (png) => {
     if (!png) return fallbackSx;
     const colSum = new Float64Array(W);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        if (x > W * 0.90 && y > H * 0.90) continue;
         const a = png.data[(y * W + x) * 4 + 3];
         if (a >= 16) colSum[x] += a;
       }
@@ -1194,14 +1241,13 @@ export function splitAiEyeLayers({
     return bestX;
   };
 
-  const sideMask = (src, isLeft, minIsland = 8) => {
+  const sideMask = (layer, isLeft, minIsland = 8) => {
     const out = createEmpty(W, H);
+    const src = layers.get(layer);
     if (!src) return out;
     const sx = findEyeMidlineX(src);
     for (let y = 0; y < H; y++) {
       for (let x = isLeft ? sx : 0; x < (isLeft ? W : sx); x++) {
-        // Ignore tiny Gemini corner watermark in bottom-right 10%
-        if (x > W * 0.90 && y > H * 0.90) continue;
         const i = (y * W + x) * 4;
         if (src.data[i + 3] < 12) continue;
         out.data[i] = src.data[i];

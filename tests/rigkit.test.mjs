@@ -13,7 +13,9 @@ import {
   isJpegBuffer,
   keepLargestComponents,
   loadRequiredPng,
+  removeGeminiWatermark,
   removeSmallIslands,
+  splitAiEyeLayers,
 } from '../scripts/rigkit/index.mjs';
 
 function sheet(w, h, paint) {
@@ -62,6 +64,65 @@ test('native RGBA sheets pass through byte-for-byte', () => {
   assert.notEqual(out, src);
   assert.deepEqual(out.data, src.data);
   assert.deepEqual(alphaBounds(out), { minX: 4, minY: 4, maxX: 11, maxY: 11 });
+});
+
+// Measured half-profile of a native download: full width and 30%-alpha core.
+function withSparkle(src, right, bottom) {
+  const widths = [2, 4, 4, 4, 6, 6, 8, 8, 10, 10, 12, 14, 16, 16, 18, 20, 24, 26, 28, 32, 36, 40, 46, 48];
+  const core = [0, 2, 2, 2, 4, 4, 6, 6, 8, 8, 10, 11, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40, 46];
+  const out = new PNG({ width: src.width, height: src.height });
+  src.data.copy(out.data);
+  for (let y = 0; y < 48; y++) {
+    const row = Math.min(y, 47 - y);
+    const start = (src.height - bottom - 48 + y) * src.width + src.width - right - 24 - widths[row] / 2;
+    const edge = Math.floor((widths[row] - core[row]) / 2);
+    for (let x = 0; x < widths[row]; x++) {
+      const alpha = x >= edge && x < edge + core[row] ? 77 : 5;
+      out.data.set([255, 255, 255, alpha], 4 * (start + x));
+    }
+  }
+  return out;
+}
+
+test('native extraction removes only the isolated Gemini mark before computing crop bounds', () => {
+  const art = sheet(640, 720, (x, y) => x < 180 && y < 240 ? [42, 24, 9, 255] : [0, 0, 0, 0]);
+  for (const [right, bottom] of [[96, 96], [14, 70]]) {
+    const src = withSparkle(art, right, bottom);
+    // A near-transparent tip can decode below 250 even on a white mark.
+    const tip = (src.height - bottom - 48) * src.width + src.width - right - 25;
+    src.data.set([235, 235, 235, 12], 4 * tip);
+    const original = Buffer.from(src.data);
+    const out = extractLayerAlpha(src, { mode: 'native' });
+    assert.deepEqual(alphaBounds(out), alphaBounds(art));
+    assert.deepEqual(out.data, art.data);
+    assert.deepEqual(src.data, original);
+    assert.equal(removeGeminiWatermark(out), out);
+  }
+});
+
+test('overlapping artwork, opaque stars and off-corner lookalikes are never erased', () => {
+  const blank = sheet(320, 320, () => [0, 0, 0, 0]);
+  const overlap = withSparkle(blank, 10, 10);
+  overlap.data.set([212, 94, 16, 255], 4 * (286 * 320 + 286));
+  const adjacent = withSparkle(blank, 10, 10);
+  adjacent.data.set([210, 102, 50, 16], 4 * (286 * 320 + 310));
+  const opaque = withSparkle(blank, 10, 10);
+  for (let i = 3; i < opaque.data.length; i += 4) if (opaque.data[i]) opaque.data[i] = 255;
+  const tinted = withSparkle(blank, 10, 10);
+  tinted.data.set([235, 235, 235, 77], 4 * (286 * 320 + 286));
+  for (const src of [overlap, adjacent, opaque, tinted, withSparkle(blank, 150, 150)]) {
+    assert.deepEqual(extractLayerAlpha(src).data, src.data);
+  }
+});
+
+test('eye splitting keeps real lower-right pixels next to a detached mark', () => {
+  const eyes = sheet(320, 320, (x, y) =>
+    y > 110 && y < 130 && Math.abs(x - 160) >= 40 && Math.abs(x - 160) <= 70
+      ? [40, 60, 80, 255] : [0, 0, 0, 0]);
+  const art = sheet(320, 320, (x, y) => x > 309 && y > 309 ? [250, 240, 230, 128] : [0, 0, 0, 0]);
+  const { eyeL } = splitAiEyeLayers({ sclera: eyes, iris: eyes, lashesUpper: eyes,
+    lashesLower: eyes, highlights: withSparkle(art, 16, 16) });
+  assert.deepEqual(eyeL.hlSubPng.data, art.data);
 });
 
 test('opaque #00FF00 sheets fall back to the chroma key', () => {
